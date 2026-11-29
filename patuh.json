@@ -1,0 +1,11 @@
+{
+  "comment": "Deliberate baseline change for onda 0.2.4 (2026-11-29): the owner approved tindak-style self-update for every gallery app that publishes GitHub releases (review choice B, WhatsApp 2026-11-29 09:45). The updater adds REQUEST_INSTALL_PACKAGES so a downloaded update can be handed to the system installer; CAMERA, RECORD_AUDIO and INTERNET were already declared. The four permissions below are the whole allowed set.",
+  "patuh_overrides": {
+    "permissions_baseline": [
+      "android.permission.CAMERA",
+      "android.permission.INTERNET",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.REQUEST_INSTALL_PACKAGES"
+    ]
+  }
+}
