@@ -15,11 +15,6 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
-    @Override protected void onResume() {
-        super.onResume();
-        UpdatePrompt.check(this); // self-update offer (tindak-style); no-ops when no newer release
-    }
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
