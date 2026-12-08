@@ -62,6 +62,10 @@ Needs JDK 17, Android SDK 34, Gradle 8.7.
 - MobileNetV2: ONNX Model Zoo, Apache-2.0 (github.com/onnx/models)
 - ONNX Runtime: Microsoft, MIT
 
+## Updates
+
+Releases are GitHub pre-releases carrying the APK. Updates are manual: install the latest APK over the existing app; there is no in-app updater.
+
 ## License
 
 AGPL-3.0: the GNU Affero General Public License, version 3 (see `LICENSE`). Declared for this repository by its owner on 2026-11-20, because the bundled YOLO models are AGPL-3.0. Other components keep their own licenses (see the "Sources and licenses" notes).
