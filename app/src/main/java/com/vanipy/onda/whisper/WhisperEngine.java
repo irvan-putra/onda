@@ -51,12 +51,12 @@ public class WhisperEngine implements AutoCloseable {
 
     public WhisperEngine(File dir, java.io.InputStream melFilters) throws Exception {
         MelSpectrogram.loadFilters(melFilters);
-        env = OrtEnvironment.getEnvironment();
+        env = environment();
         OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-        encoder = env.createSession(new File(dir, "whisper_encoder.onnx").getAbsolutePath(), opts);
-        decoderInit = env.createSession(new File(dir, "whisper_decoder_init.onnx").getAbsolutePath(), opts);
-        decoderPast = env.createSession(new File(dir, "whisper_decoder_past.onnx").getAbsolutePath(), opts);
-        tokenizer = new WhisperTokenizer(new File(dir, "whisper_tokenizer.json").getPath());
+        encoder = openSession(env, new File(dir, "whisper_encoder.onnx").getAbsolutePath(), opts);
+        decoderInit = openSession(env, new File(dir, "whisper_decoder_init.onnx").getAbsolutePath(), opts);
+        decoderPast = openSession(env, new File(dir, "whisper_decoder_past.onnx").getAbsolutePath(), opts);
+        tokenizer = openTokenizer(new File(dir, "whisper_tokenizer.json"));
 
         sot = tokenizer.specialId("<|startoftranscript|>", 50258);
         eot = tokenizer.specialId("<|endoftext|>", 50257);
@@ -74,6 +74,39 @@ public class WhisperEngine implements AutoCloseable {
         } catch (Exception ignored) {}
     }
 
+    /**
+     * The ONNX runtime environment. Its native library is not on a JVM's library path, so a unit
+     * test replaces this; the app gets the real environment.
+     */
+    protected OrtEnvironment environment() {
+        return OrtEnvironment.getEnvironment();
+    }
+
+    /** Opens one model session. A unit test replaces this, because it has no native runtime. */
+    protected OrtSession openSession(OrtEnvironment env, String path, OrtSession.SessionOptions opts)
+            throws Exception {
+        return env.createSession(path, opts);
+    }
+
+    /** Opens the tokenizer. A unit test replaces this, because it has no model directory. */
+    protected WhisperTokenizer openTokenizer(File file) throws Exception {
+        return new WhisperTokenizer(file.getPath());
+    }
+
+    /**
+     * The one call into a session: tensors in, a result out. The default is the real call with the
+     * same lifetimes; a unit test supplies a synthetic result.
+     */
+    protected OrtSession.Result runSession(OrtSession session, Map<String, OnnxTensor> inputs)
+            throws Exception {
+        return session.run(inputs);
+    }
+
+    /** The mel spectrogram for a recording. A unit test supplies a fixed one. */
+    protected float[][] mel(float[] pcm) {
+        return MelSpectrogram.logMel(pcm);
+    }
+
     public int languageToken(String content, int fallback) {
         return tokenizer.specialId(content, fallback);
     }
@@ -82,7 +115,7 @@ public class WhisperEngine implements AutoCloseable {
         Result result = new Result();
 
         long t0 = System.nanoTime();
-        float[][] mel = MelSpectrogram.logMel(pcm);
+        float[][] mel = mel(pcm);
         result.melMs = (System.nanoTime() - t0) / 1_000_000;
 
         float[] flat = new float[80 * 3000];
@@ -91,7 +124,7 @@ public class WhisperEngine implements AutoCloseable {
         t0 = System.nanoTime();
         float[] hiddenFlat;
         try (OnnxTensor in = OnnxTensor.createTensor(env, FloatBuffer.wrap(flat), new long[]{1, 80, 3000});
-             OrtSession.Result er = encoder.run(java.util.Collections.singletonMap("input_features", in))) {
+             OrtSession.Result er = runSession(encoder, java.util.Collections.singletonMap("input_features", in))) {
             float[][][] hidden = (float[][][]) er.get(0).getValue();
             hiddenFlat = new float[1500 * 384];
             for (int i = 0; i < 1500; i++) {
@@ -111,7 +144,7 @@ public class WhisperEngine implements AutoCloseable {
     public Result transcribe(float[] pcm, int langToken) throws Exception {
         Result result = new Result();
         long t0 = System.nanoTime();
-        float[][] mel = MelSpectrogram.logMel(pcm);
+        float[][] mel = mel(pcm);
         result.melMs = (System.nanoTime() - t0) / 1_000_000;
 
         float[] flat = new float[80 * 3000];
@@ -120,7 +153,7 @@ public class WhisperEngine implements AutoCloseable {
         t0 = System.nanoTime();
         float[] hiddenFlat;
         try (OnnxTensor in = OnnxTensor.createTensor(env, FloatBuffer.wrap(flat), new long[]{1, 80, 3000});
-             OrtSession.Result er = encoder.run(java.util.Collections.singletonMap("input_features", in))) {
+             OrtSession.Result er = runSession(encoder, java.util.Collections.singletonMap("input_features", in))) {
             float[][][] hidden = (float[][][]) er.get(0).getValue();
             hiddenFlat = new float[1500 * 384];
             for (int i = 0; i < 1500; i++) {
