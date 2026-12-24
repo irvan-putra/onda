@@ -10,11 +10,8 @@ import android.widget.TextView;
 import com.vanipy.onda.ort.ModelStore;
 
 import java.io.File;
-import java.nio.FloatBuffer;
-import java.util.Collections;
 import java.util.Locale;
 
-import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 
@@ -75,7 +72,7 @@ public class ClassifyActivity extends CameraModelActivity {
 
     @Override
     protected void runModel(Bitmap frame) throws Exception {
-        if (session == null) return;
+        if (!hasModel()) return;
         int w = frame.getWidth(), h = frame.getHeight();
         int side = Math.min(w, h);
         Bitmap crop = Bitmap.createBitmap(frame, (w - side) / 2, (h - side) / 2, side, side);
@@ -92,10 +89,9 @@ public class ClassifyActivity extends CameraModelActivity {
             nchw[2 * SIZE * SIZE + i] = ((p & 0xFF) / 255f - mean[2]) / std[2];
         }
         long t0 = System.nanoTime();
-        String inputName = session.getInputNames().iterator().next();
-        try (OnnxTensor input = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nchw), new long[]{1, 3, SIZE, SIZE});
-             OrtSession.Result res = session.run(Collections.singletonMap(inputName, input))) {
-            float[][] out = (float[][]) res.get(0).getValue();
+        String inputName = inputName();
+        {
+            float[][] out = (float[][]) runModelOutput(inputName, nchw, new long[]{1, 3, SIZE, SIZE});
             long ms = (System.nanoTime() - t0) / 1_000_000;
             float[] logits = out[0];
             float max = Float.NEGATIVE_INFINITY;

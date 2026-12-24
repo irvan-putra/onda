@@ -47,6 +47,37 @@ public abstract class CameraModelActivity extends ComponentActivity {
     private ExecutorService cameraExecutor;
     private PreviewView previewView;
 
+    /**
+     * The ONNX runtime environment. ONNX Runtime's native library is not on a JVM's library path,
+     * so a unit test replaces this; the app gets the real environment.
+     */
+    protected OrtEnvironment environment() {
+        return OrtEnvironment.getEnvironment();
+    }
+
+    /**
+     * The one call into ONNX Runtime: a tensor in, the first output out. The default is the real
+     * call, with the same tensor and result lifetimes; a unit test replaces it with a synthetic
+     * output, because the runtime's native library does not exist on a JVM.
+     */
+    protected Object runModelOutput(String inputName, float[] nchw, long[] shape) throws Exception {
+        try (ai.onnxruntime.OnnxTensor input = ai.onnxruntime.OnnxTensor.createTensor(
+                ortEnv, java.nio.FloatBuffer.wrap(nchw), shape);
+             OrtSession.Result res = session.run(java.util.Collections.singletonMap(inputName, input))) {
+            return res.get(0).getValue();
+        }
+    }
+
+    /** Whether the model is loaded. A unit test answers for itself, because it has no session. */
+    protected boolean hasModel() {
+        return session != null;
+    }
+
+    /** The name the session expects for its image input. */
+    protected String inputName() {
+        return session.getInputNames().iterator().next();
+    }
+
     /** Load the ONNX session (from bundled asset name or downloaded file). */
     protected abstract OrtSession createSession(OrtEnvironment env) throws Exception;
     /** Run one frame; called on a background thread. Update overlay/status via runOnUiThread. */
@@ -55,7 +86,7 @@ public abstract class CameraModelActivity extends ComponentActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ortEnv = OrtEnvironment.getEnvironment();
+        ortEnv = environment();
 
         FrameLayout root = new FrameLayout(this);
         previewView = new PreviewView(this);
@@ -147,7 +178,7 @@ public abstract class CameraModelActivity extends ComponentActivity {
 
     private void analyze(ImageProxy image) {
         try {
-            if (!live.get() || session == null || !busy.compareAndSet(false, true)) return;
+            if (!live.get() || !hasModel() || !busy.compareAndSet(false, true)) return;
             Bitmap bmp = rgbaToBitmap(image);
             int rot = image.getImageInfo().getRotationDegrees();
             Bitmap rotated = com.vanipy.onda.vision.Yolo.rotate(bmp, rot);
