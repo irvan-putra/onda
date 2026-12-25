@@ -73,7 +73,7 @@ public class WhisperActivityDownloadTest {
         a.callback.onProgress(1, 0);
         assertEquals("a zero total does not divide by zero", 100, bar.getProgress());
 
-        a.callback.onDone(new File("/tmp/whisper"));
+        a.callback.onDone(new File("whisper"));
         assertFalse("the finished panel is taken off the screen", inTree(a, bar));
     }
 
