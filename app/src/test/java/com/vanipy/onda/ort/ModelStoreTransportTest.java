@@ -184,6 +184,21 @@ public class ModelStoreTransportTest {
     }
 
     @Test
+    public void aBodyThatFailsToCloseDoesNotEscapeTheTransfer() throws Exception {
+        // A response body whose socket is already gone throws on close. The transfer swallows that:
+        // the download has already decided what to report, and a close failure would replace it.
+        InputStream body = new InputStream() {
+            @Override public int read() { return -1; }
+            @Override public void close() throws IOException {
+                throw new IOException("socket already closed");
+            }
+        };
+        try (ModelStore.Transfer t = transfer(body, 4)) {
+            assertEquals(4, t.declaredLength);
+        }
+    }
+
+    @Test
     public void aLongFileReportsProgressAsItArrives() {
         ModelStore.RemoteFile f = file("long.onnx", 700_000);
         ModelStore.download(ctx, new ModelStore.RemoteFile[]{f}, recorder, x ->
