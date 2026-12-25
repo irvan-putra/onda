@@ -197,28 +197,41 @@ public class WhisperActivity extends Activity {
         recordBtn.setText("Stop");
         resultView.setText("Recording... up to 30 s. Tap Stop when done.");
         recordThread = new Thread(() -> {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
-            int minBuf = AudioRecord.getMinBufferSize(MelSpectrogram.SR,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC, MelSpectrogram.SR,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, 64000));
             try {
-                rec.startRecording();
-                byte[] buf = new byte[6400];
-                while (recording && pcmBytes.size() < MelSpectrogram.N_SAMPLES * 2) {
-                    int n = rec.read(buf, 0, buf.length);
-                    if (n > 0) pcmBytes.write(buf, 0, n);
-                }
+                captureAudio(pcmBytes);
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Recording failed: " + e.getMessage()));
-            } finally {
-                try { rec.stop(); } catch (Exception ignored) {}
-                rec.release();
             }
             recording = false;
             runOnUiThread(this::transcribeCaptured);
         });
         recordThread.start();
+    }
+
+    /**
+     * Records from the microphone into {@code sink} until Stop or the 30 s cap.
+     *
+     * <p>This is a seam: the microphone is a device boundary no unit test can cross, and everything
+     * around it - the cap, the read loop, the buffer arithmetic - is ordinary code that can be
+     * tested once the device is out of the way.
+     */
+    protected void captureAudio(ByteArrayOutputStream sink) throws Exception {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+        int minBuf = AudioRecord.getMinBufferSize(MelSpectrogram.SR,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC, MelSpectrogram.SR,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, 64000));
+        try {
+            rec.startRecording();
+            byte[] buf = new byte[6400];
+            while (recording && sink.size() < MelSpectrogram.N_SAMPLES * 2) {
+                int n = rec.read(buf, 0, buf.length);
+                if (n > 0) sink.write(buf, 0, n);
+            }
+        } finally {
+            try { rec.stop(); } catch (Exception ignored) {}
+            rec.release();
+        }
     }
 
     private void transcribeCaptured() {
