@@ -124,4 +124,46 @@ public class SensorsActivityTest {
         Shadows.shadowOf(mgr).sendSensorEventToListeners(event(accel, 2_000_000_000L, 9f));
         assertEquals(before, allText(a.getWindow().getDecorView()));
     }
+
+    @Test public void aSensorWithAStringTypeAndAWakeUpFlagSaysBothInItsRow() throws Exception {
+        SensorManager mgr = (SensorManager) RuntimeEnvironment.getApplication()
+                .getSystemService(android.content.Context.SENSOR_SERVICE);
+        Sensor accel = sensor("Accelerometer", Sensor.TYPE_ACCELEROMETER);
+        set(accel, "mStringType", "android.sensor.accelerometer");
+        // 1 is SENSOR_FLAG_WAKE_UP, which the public SDK does not expose.
+        set(accel, "mFlags", 1);
+        Shadows.shadowOf(mgr).addSensor(accel);
+
+        SensorsActivity a = Robolectric.buildActivity(SensorsActivity.class).setup().get();
+        ListView list = find(a.getWindow().getDecorView(), ListView.class);
+        list.layout(0, 0, 400, 400);
+        String row = ((TextView) list.getChildAt(0)).getText().toString();
+        assertTrue(row, row.contains("(android.sensor.accelerometer)"));
+        assertTrue(row, row.contains("wake-up"));
+    }
+
+    @Test public void tappingASecondSensorMovesTheListenerAndASecondEventIsCounted() throws Exception {
+        SensorManager mgr = (SensorManager) RuntimeEnvironment.getApplication()
+                .getSystemService(android.content.Context.SENSOR_SERVICE);
+        Sensor accel = sensor("Accelerometer", Sensor.TYPE_ACCELEROMETER);
+        Sensor light = sensor("Light", Sensor.TYPE_LIGHT);
+        Shadows.shadowOf(mgr).addSensor(accel);
+        Shadows.shadowOf(mgr).addSensor(light);
+
+        SensorsActivity a = Robolectric.buildActivity(SensorsActivity.class).setup().get();
+        ListView list = find(a.getWindow().getDecorView(), ListView.class);
+        list.layout(0, 0, 400, 400);
+        list.performItemClick(list.getChildAt(0), 0, 0);
+        list.performItemClick(list.getChildAt(1), 1, 1);
+        assertTrue("the listener moved to the second sensor",
+                allText(a.getWindow().getDecorView()).contains("Listening: Light"));
+
+        a.onSensorChanged(event(light, 1_000_000_000L, 1f));
+        a.onSensorChanged(event(light, 1_500_000_000L, 2f));
+        String after = allText(a.getWindow().getDecorView());
+        assertTrue(after, after.contains("samples 2"));
+        assertTrue("the rate is measured from the first event, not this one", after.contains("Hz"));
+
+        a.onAccuracyChanged(light, 3);
+    }
 }
