@@ -234,14 +234,32 @@ public class WhisperActivity extends Activity {
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, 64000));
         try {
             rec.startRecording();
-            byte[] buf = new byte[6400];
-            while (recording && sink.size() < MelSpectrogram.N_SAMPLES * 2) {
-                int n = rec.read(buf, 0, buf.length);
-                if (n > 0) sink.write(buf, 0, n);
-            }
+            pump(sink, () -> recording, buf -> rec.read(buf, 0, buf.length));
         } finally {
             try { rec.stop(); } catch (Exception ignored) {}
             rec.release();
+        }
+    }
+
+    /**
+     * Where samples come from. A seam: on the device this is the microphone, and in a test it is
+     * whatever the test wants the microphone to have heard.
+     */
+    protected interface SampleSource {
+        int read(byte[] buf) throws Exception;
+    }
+
+    /**
+     * The read loop: keep asking for samples until Stop or the 30 s cap, and ignore reads that
+     * returned nothing. This is the part of the capture a test can own, because the samples come in
+     * through {@code source} rather than from a device.
+     */
+    protected void pump(ByteArrayOutputStream sink, java.util.function.BooleanSupplier keepGoing,
+            SampleSource source) throws Exception {
+        byte[] buf = new byte[6400];
+        while (keepGoing.getAsBoolean() && sink.size() < MelSpectrogram.N_SAMPLES * 2) {
+            int n = source.read(buf);
+            if (n > 0) sink.write(buf, 0, n);
         }
     }
 
