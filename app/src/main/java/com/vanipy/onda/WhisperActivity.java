@@ -127,6 +127,17 @@ public class WhisperActivity extends Activity {
         }
     }
 
+    /**
+     * Starts the model download.
+     *
+     * <p>This is a seam: the download is a network boundary, and the panel that reports it - the
+     * progress mapping, the removal on success, the retry line on failure - is ordinary code that a
+     * test can drive by answering the callback itself.
+     */
+    protected void startDownload(ModelStore.Callback callback) {
+        ModelStore.download(this, ModelStore.WHISPER, callback);
+    }
+
     private void showDownloadUi() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -149,7 +160,7 @@ public class WhisperActivity extends Activity {
         btn.setOnClickListener(v -> {
             btn.setEnabled(false);
             bar.setVisibility(View.VISIBLE);
-            ModelStore.download(this, ModelStore.WHISPER, new ModelStore.Callback() {
+            startDownload(new ModelStore.Callback() {
                 @Override public void onProgress(long done, long total) {
                     bar.setProgress((int) (100 * done / Math.max(1, total)));
                 }
