@@ -88,23 +88,65 @@ public class ModelStore {
         for (RemoteFile f : files) new File(dir(ctx), f.name).delete();
     }
 
+    /**
+     * Where the bytes come from. This is the seam: a download fails at the network, so a test that
+     * wants to prove the failure paths supplies its own transport instead of a network.
+     */
+    public interface Transport {
+        /** Opens one file's bytes, or throws with the reason the server refused. */
+        Transfer open(RemoteFile file) throws Exception;
+    }
+
+    /** One open body: the bytes, and the length the server declared when it declared one. */
+    public static final class Transfer implements java.io.Closeable {
+        public final InputStream body;
+        public final long declaredLength;
+        private final Response response;
+
+        Transfer(InputStream body, long declaredLength, Response response) {
+            this.body = body;
+            this.declaredLength = declaredLength;
+            this.response = response;
+        }
+
+        @Override public void close() {
+            try { body.close(); } catch (Exception ignored) {}
+            if (response != null) response.close();
+        }
+    }
+
+    /** The real transport: OkHttp, one request per file, no retries and no redirects of our own. */
+    public static class HttpTransport implements Transport {
+        private final OkHttpClient client = new OkHttpClient();
+
+        @Override public Transfer open(RemoteFile file) throws Exception {
+            Request req = new Request.Builder().url(file.url).build();
+            Response resp = client.newCall(req).execute();
+            if (!resp.isSuccessful() || resp.body() == null) {
+                int code = resp.code();
+                resp.close();
+                throw new Exception("HTTP " + code + " for " + file.name);
+            }
+            return new Transfer(resp.body().byteStream(), resp.body().contentLength(), resp);
+        }
+    }
+
     public static void download(Context ctx, RemoteFile[] files, Callback cb) {
+        download(ctx, files, cb, new HttpTransport());
+    }
+
+    public static void download(Context ctx, RemoteFile[] files, Callback cb, Transport transport) {
         Handler main = new Handler(Looper.getMainLooper());
         ExecutorService ex = Executors.newSingleThreadExecutor();
         ex.execute(() -> {
-            OkHttpClient client = new OkHttpClient();
             try {
                 for (RemoteFile f : files) {
                     File out = new File(dir(ctx), f.name);
                     if (out.exists() && (f.expectedBytes <= 0 || out.length() == f.expectedBytes)) continue;
                     File tmp = new File(dir(ctx), f.name + ".part");
-                    Request req = new Request.Builder().url(f.url).build();
-                    try (Response resp = client.newCall(req).execute()) {
-                        if (!resp.isSuccessful() || resp.body() == null) {
-                            throw new Exception("HTTP " + resp.code() + " for " + f.name);
-                        }
-                        long total = f.expectedBytes > 0 ? f.expectedBytes : resp.body().contentLength();
-                        try (InputStream in = resp.body().byteStream();
+                    try (Transfer transfer = transport.open(f)) {
+                        long total = f.expectedBytes > 0 ? f.expectedBytes : transfer.declaredLength;
+                        try (InputStream in = transfer.body;
                              FileOutputStream fos = new FileOutputStream(tmp)) {
                             byte[] buf = new byte[64 * 1024];
                             long done = 0;
