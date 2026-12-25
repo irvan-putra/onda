@@ -82,6 +82,21 @@ public class ModelStoreTransportTest {
     }
 
     @Test
+    public void aBodyThatArrivesShortIsDeletedAndNamedWithBothSizes() {
+        ModelStore.RemoteFile f = file("short.onnx", 10);
+        ModelStore.download(ctx, new ModelStore.RemoteFile[]{f}, recorder, x ->
+                transfer(new ByteArrayInputStream(new byte[4]), 4));
+
+        recorder.await();
+        assertNull("no success is claimed", recorder.done);
+        assertEquals("Size mismatch for short.onnx: got 4, expected 10", recorder.error);
+        assertFalse("the short file is not left behind",
+                new File(ModelStore.dir(ctx), "short.onnx").exists());
+        assertFalse("and neither is its .part",
+                new File(ModelStore.dir(ctx), "short.onnx.part").exists());
+    }
+
+    @Test
     public void aBodyThatDiesMidReadIsReportedAndNothingIsInstalled() {
         ModelStore.RemoteFile f = file("broken.onnx", 200_000);
         InputStream dies = new InputStream() {

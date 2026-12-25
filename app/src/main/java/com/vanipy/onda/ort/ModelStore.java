@@ -164,8 +164,9 @@ public class ModelStore {
                         }
                     }
                     if (f.expectedBytes > 0 && tmp.length() != f.expectedBytes) {
+                        long got = tmp.length();
                         tmp.delete();
-                        throw new Exception("Size mismatch for " + f.name + ": got " + tmp.length()
+                        throw new Exception("Size mismatch for " + f.name + ": got " + got
                                 + ", expected " + f.expectedBytes);
                     }
                     tmp.renameTo(out);
