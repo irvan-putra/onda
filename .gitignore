@@ -2,3 +2,6 @@
 build/
 app/build/
 local.properties
+
+# The pinned bombadil binary and the trace a run keeps (tools/bootstrap.py)
+.tools/
