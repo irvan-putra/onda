@@ -103,7 +103,7 @@ public class ModelStore {
         public final long declaredLength;
         private final Response response;
 
-        Transfer(InputStream body, long declaredLength, Response response) {
+        public Transfer(InputStream body, long declaredLength, Response response) {
             this.body = body;
             this.declaredLength = declaredLength;
             this.response = response;

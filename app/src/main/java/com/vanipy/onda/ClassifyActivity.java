@@ -32,6 +32,14 @@ public class ClassifyActivity extends CameraModelActivity {
         return env.createSession(f.getAbsolutePath(), new OrtSession.SessionOptions());
     }
 
+    /**
+     * Where the model bytes come from. This is the seam: the network is where a download fails, so
+     * a test supplies its own transport and the rest of the flow stays the real code.
+     */
+    protected ModelStore.Transport downloadTransport() {
+        return new ModelStore.HttpTransport();
+    }
+
     private void showDownloadUi() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -66,7 +74,7 @@ public class ClassifyActivity extends CameraModelActivity {
                     btn.setEnabled(true);
                     err.setText("Download failed: " + message + "\nCheck connection and retry. Nothing else changed.");
                 }
-            });
+            }, downloadTransport());
         });
     }
 

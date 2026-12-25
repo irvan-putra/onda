@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import java.lang.reflect.Method;
 import org.junit.Test;
@@ -17,6 +18,7 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
 import ai.onnxruntime.OrtEnvironment;
+import com.vanipy.onda.ort.ModelStore;
 
 /** The classification screen before the model is on the phone: it says so and offers the download. */
 @RunWith(RobolectricTestRunner.class)
@@ -26,6 +28,39 @@ public class ClassifyDownloadTest {
     public static class NoModel extends ClassifyActivity {
         @Override protected OrtEnvironment environment() { return null; }
         @Override protected boolean hasModel() { return false; }
+    }
+
+    /** The same screen, with the network replaced by whatever the test hands it. */
+    public static class WithFakeTransport extends NoModel {
+        com.vanipy.onda.ort.ModelStore.Transport transport;
+        @Override protected com.vanipy.onda.ort.ModelStore.Transport downloadTransport() {
+            return transport;
+        }
+    }
+
+    private static ModelStore.Transfer sized(final long bytes) {
+        java.io.InputStream in = new java.io.InputStream() {
+            long left = bytes;
+            @Override public int read() { return left-- > 0 ? 0 : -1; }
+            @Override public int read(byte[] b, int off, int len) {
+                if (left <= 0) return -1;
+                int n = (int) Math.min(len, left);
+                java.util.Arrays.fill(b, off, off + n, (byte) 0);
+                left -= n;
+                return n;
+            }
+        };
+        return new ModelStore.Transfer(in, bytes, null);
+    }
+
+    private static Button downloadButton(View root) {
+        for (View v : children(root)) if (v instanceof Button) return (Button) v;
+        return null;
+    }
+
+    private static ProgressBar progressBar(View root) {
+        for (View v : children(root)) if (v instanceof ProgressBar) return (ProgressBar) v;
+        return null;
     }
 
     private static java.util.List<View> children(View v) {
@@ -74,5 +109,50 @@ public class ClassifyDownloadTest {
         assertNotNull(known);
         assertFalse("a label was found for class 0", known.startsWith("class 0"));
         assertFalse("the comma part is trimmed", known.contains(","));
+    }
+
+    @Test public void theDownloadButtonShowsProgressAndInstallsTheModel() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.CAMERA);
+        for (java.io.File f : ModelStore.dir(RuntimeEnvironment.getApplication()).listFiles()) f.delete();
+        WithFakeTransport a = Robolectric.buildActivity(WithFakeTransport.class).setup().get();
+        a.transport = f -> sized(ModelStore.MOBILENET[0].expectedBytes);
+        for (int i = 0; i < 100; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+        Button btn = downloadButton(a.getWindow().getDecorView());
+        assertNotNull("the download button is there", btn);
+        btn.performClick();
+
+        java.io.File installed = new java.io.File(ModelStore.dir(RuntimeEnvironment.getApplication()),
+                ModelStore.MOBILENET[0].name);
+        for (int i = 0; i < 500
+                && installed.length() != ModelStore.MOBILENET[0].expectedBytes; i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            try { Thread.sleep(10); } catch (InterruptedException e) { throw new RuntimeException(e); }
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        boolean anyProgress = false;
+        for (View v : children(a.getWindow().getDecorView())) {
+            if (v instanceof ProgressBar && ((ProgressBar) v).getProgress() > 0) anyProgress = true;
+        }
+        assertTrue("the bytes that arrived are reported on the bar", anyProgress);
+        assertEquals("the model lands at the size the manifest pins",
+                ModelStore.MOBILENET[0].expectedBytes, installed.length());
+    }
+
+    @Test public void aDownloadThatFailsRearmsTheButtonAndSaysWhy() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.CAMERA);
+        WithFakeTransport a = Robolectric.buildActivity(WithFakeTransport.class).setup().get();
+        a.transport = f -> { throw new java.io.IOException("HTTP 500 for mobilenetv2.onnx"); };
+        for (int i = 0; i < 100; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+
+        Button btn = downloadButton(a.getWindow().getDecorView());
+        assertNotNull(btn);
+        btn.performClick();
+
+        for (int i = 0; i < 500; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue("the button can be pressed again", btn.isEnabled());
+        String text = allText(a.getWindow().getDecorView());
+        assertTrue("the failure is named: " + text, text.contains("Download failed: HTTP 500 for mobilenetv2.onnx"));
+        assertTrue("and the next step is said: " + text, text.contains("Check connection and retry"));
     }
 }
