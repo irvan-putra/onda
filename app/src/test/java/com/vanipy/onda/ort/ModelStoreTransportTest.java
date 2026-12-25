@@ -126,6 +126,64 @@ public class ModelStoreTransportTest {
     }
 
     @Test
+    public void aCompleteFileIsSkippedWhileItsNeighbourIsFetched() throws Exception {
+        ModelStore.RemoteFile kept = file("kept.onnx", 4);
+        ModelStore.RemoteFile missing = file("new.onnx", 4);
+        java.nio.file.Files.write(new File(ModelStore.dir(ctx), kept.name).toPath(),
+                new byte[]{1, 2, 3, 4});
+        final List<String> asked = new ArrayList<>();
+        ModelStore.download(ctx, new ModelStore.RemoteFile[]{kept, missing}, recorder, f -> {
+            asked.add(f.name);
+            return transfer(new ByteArrayInputStream(new byte[4]), 4);
+        });
+
+        recorder.await();
+        assertEquals("only the file that is not here is fetched",
+                java.util.Collections.singletonList("new.onnx"), asked);
+        assertNotNull("and the download still reports success", recorder.done);
+    }
+
+    @Test
+    public void anUnknownSizeFallsBackToWhatTheServerDeclares() {
+        ModelStore.RemoteFile f = file("unpinned.bin", 0);
+        ModelStore.download(ctx, new ModelStore.RemoteFile[]{f}, recorder, x ->
+                transfer(new ByteArrayInputStream(new byte[600_000]), 600_000));
+
+        recorder.await();
+        assertNotNull("the file lands", recorder.done);
+        assertEquals(600_000, new File(ModelStore.dir(ctx), f.name).length());
+        long[] last = recorder.progress.get(recorder.progress.size() - 1);
+        assertEquals("with no pinned size the declared length is the total", 600_000, last[1]);
+    }
+
+    @Test
+    public void aFailureWithNoMessageIsReportedByItsClassName() {
+        ModelStore.RemoteFile f = file("quiet.onnx", 4);
+        ModelStore.download(ctx, new ModelStore.RemoteFile[]{f}, recorder, x -> {
+            throw new IOException();
+        });
+
+        recorder.await();
+        assertEquals("an error with nothing to say is still named", "java.io.IOException", recorder.error);
+    }
+
+    @Test
+    public void aTransferClosesItsBodyAndTheStoreCanBeHeld() throws Exception {
+        final boolean[] closed = {false};
+        InputStream body = new ByteArrayInputStream(new byte[4]) {
+            @Override public void close() throws IOException {
+                closed[0] = true;
+                super.close();
+            }
+        };
+        try (ModelStore.Transfer t = transfer(body, 4)) {
+            assertEquals(4, t.declaredLength);
+        }
+        assertTrue("the body is closed with the transfer", closed[0]);
+        assertNotNull("the store itself is a plain object", new ModelStore());
+    }
+
+    @Test
     public void aLongFileReportsProgressAsItArrives() {
         ModelStore.RemoteFile f = file("long.onnx", 700_000);
         ModelStore.download(ctx, new ModelStore.RemoteFile[]{f}, recorder, x ->
