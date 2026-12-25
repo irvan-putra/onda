@@ -3,6 +3,11 @@
 actions, and fails when a page throws, rejects a promise it never handles, logs an error or
 answers 4xx or 5xx. Nothing here describes a particular page: the defaults are the test.
 
+This check is only for a repository that builds a site: it drives what that site
+serves. A repository with no site must not wire it at all, and one that wires it
+without a site fails here rather than passing with a note, because a check that
+cannot run is a misconfiguration and a green from it would say nothing.
+
 What it drives is the site served from this machine on 127.0.0.1, never the deployed URL: a
 check that contacts a real site is an external-site check, and those are manual here. The
 origin is the only boundary, so exploration stays inside the page's own links.
