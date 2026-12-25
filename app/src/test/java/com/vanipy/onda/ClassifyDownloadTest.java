@@ -155,4 +155,11 @@ public class ClassifyDownloadTest {
         assertTrue("the failure is named: " + text, text.contains("Download failed: HTTP 500 for mobilenetv2.onnx"));
         assertTrue("and the next step is said: " + text, text.contains("Check connection and retry"));
     }
+
+    @Test public void theScreenUsesTheRealTransportUnlessATestHandsItAnother() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.CAMERA);
+        NoModel a = Robolectric.buildActivity(NoModel.class).setup().get();
+        assertTrue("the default is the network, not a stub",
+                a.downloadTransport() instanceof ModelStore.HttpTransport);
+    }
 }

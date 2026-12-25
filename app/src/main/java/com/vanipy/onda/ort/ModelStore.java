@@ -117,7 +117,16 @@ public class ModelStore {
 
     /** The real transport: OkHttp, one request per file, no retries and no redirects of our own. */
     public static class HttpTransport implements Transport {
-        private final OkHttpClient client = new OkHttpClient();
+        private final OkHttpClient client;
+
+        public HttpTransport() {
+            this(new OkHttpClient());
+        }
+
+        /** The client is the seam: a test supplies one whose answers are known. */
+        public HttpTransport(OkHttpClient client) {
+            this.client = client;
+        }
 
         @Override public Transfer open(RemoteFile file) throws Exception {
             Request req = new Request.Builder().url(file.url).build();

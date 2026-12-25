@@ -197,4 +197,25 @@ public class ModelStoreTransportTest {
         assertEquals("against the expected size, not an unknown one", 700_000, last[1]);
         assertTrue("and it counts bytes, not files", last[0] > 512 * 1024);
     }
+
+    @Test
+    public void theRealTransportTurnsARefusalIntoAReason() throws Exception {
+        okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
+                .addInterceptor(chain -> new okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(404)
+                        .message("Not Found")
+                        .body(okhttp3.ResponseBody.create("", okhttp3.MediaType.parse("text/plain")))
+                        .build())
+                .build();
+        ModelStore.HttpTransport t = new ModelStore.HttpTransport(client);
+        try {
+            t.open(file("gone.onnx", 10));
+            fail("a refused request must not come back as a body");
+        } catch (Exception e) {
+            assertEquals("HTTP 404 for gone.onnx", e.getMessage());
+        }
+    }
+
 }
