@@ -95,13 +95,22 @@ public class WhisperActivity extends Activity {
         refreshModelState();
     }
 
+    /**
+     * The engine this screen loads. The real one needs the ONNX runtime and a model on disk; a unit
+     * test replaces this so it can reach what the screen does with an engine - what it says while
+     * loading, and what it does with a transcript - without either.
+     */
+    protected WhisperEngine makeEngine() throws Exception {
+        return new WhisperEngine(ModelStore.dir(this), getAssets().open("mel_filters.txt"));
+    }
+
     private void refreshModelState() {
         if (ModelStore.isDownloaded(this, ModelStore.WHISPER)) {
             status.setText("Model on device (~72 MB). Loading engine...");
             recordBtn.setEnabled(false);
             new Thread(() -> {
                 try {
-                    engine = new WhisperEngine(ModelStore.dir(this), getAssets().open("mel_filters.txt"));
+                    engine = makeEngine();
                     runOnUiThread(() -> {
                         status.setText("Ready. Pick a language, tap Record, speak, tap Stop.");
                         recordBtn.setEnabled(true);
