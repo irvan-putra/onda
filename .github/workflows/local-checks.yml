@@ -17,12 +17,7 @@ jobs:
   local:
     runs-on: ubuntu-latest
     steps:
-      # On a pull request the default checkout is the merge commit, whose committer is GitHub
-      # itself, so the identity step below reads noreply@github.com and fails on work that is
-      # fine. Check out the pull request's own head instead.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: jdx/mise-action@v3
       - name: hk run check
         run: |
