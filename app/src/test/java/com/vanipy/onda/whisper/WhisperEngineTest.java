@@ -67,6 +67,7 @@ public class WhisperEngineTest {
         static Map<String, OnnxTensor> lastInputs;
         static int calls;
         static int melCalls;
+        static int failAt = -1;
         static WhisperTokenizer tokenizer;
         static OrtSession encoder = mock(OrtSession.class);
         static OrtSession init = mock(OrtSession.class);
@@ -99,9 +100,11 @@ public class WhisperEngineTest {
             return new float[80][3000];
         }
 
-        @Override protected OrtSession.Result runSession(OrtSession session, Map<String, OnnxTensor> inputs) {
+        @Override protected OrtSession.Result runSession(OrtSession session, Map<String, OnnxTensor> inputs)
+                throws Exception {
             lastInputs = inputs;
             int i = calls++;
+            if (i == failAt) throw new ai.onnxruntime.OrtException("the runtime gave up");
             return i < script.size() ? script.get(i) : repeat;
         }
     }
@@ -119,6 +122,7 @@ public class WhisperEngineTest {
         Engine.lastInputs = null;
         Engine.calls = 0;
         Engine.melCalls = 0;
+        Engine.failAt = -1;
         Engine.tokenizer = null;
         Engine.sessionsAreReal = true;
     }
@@ -243,10 +247,15 @@ public class WhisperEngineTest {
     @Test public void theDecodeLoopCarriesThePastForwardAndStopsAtEndOfText() throws Exception {
         Engine e = engine(true);
         Engine.script.add(encoderResult());
+        // "logits" is not a cache tensor: the split has to leave anything that is not present.* alone.
         Engine.script.add(decoderResult(1, logitsWith(1),
-                "present.encoder.k", "present.decoder.k", "present.decoder.v"));
-        Engine.script.add(decoderResult(2, logitsWith(2), "present.decoder.k", "present.decoder.v"));
-        Engine.script.add(decoderResult(50257, logitsWith(50257), "present.decoder.k", "present.decoder.v"));
+                "logits", "present.encoder.k", "present.decoder.k", "present.decoder.v"));
+        // A step carries no cross-attention cache and a "logits" entry beside the tensors: the loop
+        // must take only present.*.decoder.* out of it, and leave the rest alone.
+        Engine.script.add(decoderResult(2, logitsWith(2),
+                "logits", "present.encoder.k", "present.decoder.k", "present.decoder.v"));
+        // The last step carries no cache tensors at all: the loop must cope with a step that has none.
+        Engine.script.add(decoderResult(50257, logitsWith(50257)));
 
         WhisperEngine.Result result = e.transcribe(new float[16000]);
 
@@ -382,6 +391,18 @@ public class WhisperEngineTest {
 
         assertEquals("hello", result.text);
         assertEquals(2, result.tokens);
+    }
+
+    @Test public void aFailureBeforeTheFirstPassLeavesNothingToClose() throws Exception {
+        Engine e = engine(true);
+        Engine.failAt = 0;
+
+        try {
+            e.transcribe(new float[16000]);
+            fail("the encoder's failure has to reach the caller");
+        } catch (ai.onnxruntime.OrtException expected) {
+            assertEquals("the runtime gave up", expected.getMessage());
+        }
     }
 
     // ---- close ------------------------------------------------------------------------------
