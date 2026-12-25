@@ -155,7 +155,7 @@ public class WhisperActivity extends Activity {
         TextView err = new TextView(this);
         err.setTextColor(0xFFCC0000);
         panel.addView(err);
-        int idx = recordBtn != null ? ((LinearLayout) recordBtn.getParent()).indexOfChild(recordBtn) : 1;
+        int idx = ((LinearLayout) recordBtn.getParent()).indexOfChild(recordBtn);
         ((LinearLayout) recordBtn.getParent()).addView(panel, idx);
         btn.setOnClickListener(v -> {
             btn.setEnabled(false);
