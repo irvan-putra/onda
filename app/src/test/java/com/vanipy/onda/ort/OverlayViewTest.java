@@ -73,6 +73,16 @@ public class OverlayViewTest {
         assertTrue("the fallback label has text", count(bmp, Color.WHITE) > 0);
     }
 
+    @Test public void aNegativeClassIsNamedByItsNumberToo() {
+        OverlayView v = view(200, 200);
+        List<Yolo.Det> dets = new ArrayList<>();
+        dets.add(det(10, 10, 50, 50, -1, 0.5f));
+        v.setResults(dets, null, new String[]{"cat"}, 100, 100);
+        Bitmap bmp = render(v, 200, 200);
+        assertTrue("the box is on the canvas", count(bmp, Color.GREEN) > 0);
+        assertTrue("a class below the catalog is named by its number", count(bmp, Color.WHITE) > 0);
+    }
+
     @Test public void confidentKeypointsAndTheirBonesAreDrawn() {
         OverlayView v = view(200, 200);
         Yolo.Pose p = new Yolo.Pose();

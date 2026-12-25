@@ -72,6 +72,26 @@ public class YoloTest {
         assertEquals(0.9f, kept.get(0).score, 1e-6f);
     }
 
+    @Test public void aBoxAlreadySuppressedIsSkippedAgainInTheNextRound() {
+        // The first box removes the third; when the second box runs its own round, the
+        // third is already gone and must be skipped rather than compared twice.
+        Yolo.Det a = det(0, 0, 10, 10, 0.9f);
+        Yolo.Det b = det(100, 100, 110, 110, 0.8f);
+        Yolo.Det c = det(0, 0, 10, 10, 0.7f);
+        List<Yolo.Det> in = new ArrayList<>();
+        in.add(a); in.add(b); in.add(c);
+        List<Yolo.Det> kept = Yolo.nms(in, 0.45f);
+        assertEquals(2, kept.size());
+        assertEquals(0.9f, kept.get(0).score, 1e-6f);
+        assertEquals(0.8f, kept.get(1).score, 1e-6f);
+    }
+
+    @Test public void theUtilityHolderCanBeInstantiated() {
+        // Yolo is a holder of static functions, so the only thing to reach is the
+        // constructor the compiler writes at the class line.
+        assertNotNull(new Yolo());
+    }
+
     private static Yolo.Det det(float x1, float y1, float x2, float y2, float s) {
         Yolo.Det d = new Yolo.Det();
         d.x1 = x1; d.y1 = y1; d.x2 = x2; d.y2 = y2; d.score = s;

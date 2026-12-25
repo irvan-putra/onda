@@ -46,6 +46,24 @@ public class MelSpectrogramTest {
         }
     }
 
+    @Test public void aToneLiftsItsBandAboveTheFloor() throws Exception {
+        loadFilters();
+        float[] pcm = new float[MelSpectrogram.SR];
+        for (int i = 0; i < pcm.length; i++) {
+            pcm[i] = (float) Math.sin(2 * Math.PI * 440 * i / MelSpectrogram.SR);
+        }
+        float[][] mel = MelSpectrogram.logMel(pcm);
+        float loudest = -100f;
+        for (float[] row : mel) {
+            for (float v : row) loudest = Math.max(loudest, v);
+        }
+        assertTrue("a tone is above the clamped floor", loudest > -1.5f);
+    }
+
+    @Test public void theSpectrogramCanBeInstantiated() {
+        assertNotNull(new MelSpectrogram());
+    }
+
     @Test public void theFastFftAgreesWithAPlainDft() {
         for (int n : new int[]{400, 7, 1}) {
             double[] re = new double[n];
