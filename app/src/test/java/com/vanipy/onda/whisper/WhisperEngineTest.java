@@ -345,13 +345,12 @@ public class WhisperEngineTest {
         assertEquals(3000, mel[0].length);
 
         Defaults.realSessions = true;
+        OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
         try {
-            e.openSession(e.environment(), new File(dir, "whisper_encoder.onnx").getAbsolutePath(),
-                    new OrtSession.SessionOptions());
+            e.openSession(e.environment(), new File(dir, "whisper_encoder.onnx").getAbsolutePath(), opts);
             fail("a file that is not a model must not open as one");
-        } catch (Exception expected) {
-            assertTrue("the runtime's own complaint, not ours: " + expected,
-                    expected instanceof ai.onnxruntime.OrtException);
+        } catch (ai.onnxruntime.OrtException expected) {
+            assertNotNull(expected.getMessage());
         }
 
         Defaults.realSessions = false;
@@ -361,8 +360,8 @@ public class WhisperEngineTest {
         try {
             e.runSession(session, Collections.<String, OnnxTensor>emptyMap());
             fail("the default is the session's own call, and it failed");
-        } catch (Exception expected) {
-            assertTrue(expected instanceof ai.onnxruntime.OrtException);
+        } catch (ai.onnxruntime.OrtException expected) {
+            assertEquals("no session behind this mock", expected.getMessage());
         }
     }
 
