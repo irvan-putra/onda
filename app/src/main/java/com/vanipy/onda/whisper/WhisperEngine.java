@@ -189,7 +189,7 @@ public class WhisperEngine implements AutoCloseable {
             Map<String, OnnxTensor> inputs = new HashMap<>();
             inputs.put("input_ids", ids);
             inputs.put("encoder_hidden_states", hidden);
-            firstResult = decoderInit.run(inputs);
+            firstResult = runSession(decoderInit, inputs);
             prevResult = firstResult;
             ids.close();
             hidden.close();
@@ -209,7 +209,7 @@ public class WhisperEngine implements AutoCloseable {
                 long[] one = {next};
                 OnnxTensor ids1 = OnnxTensor.createTensor(env, LongBuffer.wrap(one), new long[]{1, 1});
                 step.put("input_ids", ids1);
-                OrtSession.Result stepResult = decoderPast.run(step);
+                OrtSession.Result stepResult = runSession(decoderPast, step);
                 ids1.close();
 
                 next = argmaxLast(stepResult, false);

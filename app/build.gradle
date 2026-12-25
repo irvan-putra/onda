@@ -52,6 +52,12 @@ dependencies {
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1' // test-only, not in the APK
+    testImplementation 'org.mockito:mockito-core:5.14.2' // test-only, not in the APK
+    testImplementation 'org.json:json:20240303' // the real org.json on the JVM, where android.jar only stubs it
+    // The desktop build of the same runtime, for the JVM tests only: the Android artifact carries
+    // arm64 libraries a test JVM cannot load, and ai.onnxruntime.OnnxTensorLike loads the native
+    // library when the class initializes, so no test can touch a tensor without one.
+    testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.31.0'
 
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test:rules:1.6.1'
