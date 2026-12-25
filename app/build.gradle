@@ -1,4 +1,7 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'jacoco'
+}
 
 android {
     namespace 'com.vanipy.onda'
@@ -11,10 +14,27 @@ android {
         versionCode 5
         versionName "0.2.3"
         ndk { abiFilters 'arm64-v8a' }
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                systemProperty 'robolectric.graphicsMode', 'NATIVE'
+                // Robolectric defines the app's classes in its own sandbox classloader, which reports
+                // no source location; without this every class a Robolectric test exercises is
+                // measured as if it never ran. jdk.internal.* is out because the JDK's loader is not
+                // this repository's code.
+                jacoco {
+                    includeNoLocationClasses = true
+                    excludes = ['jdk.internal.*']
+                }
+            }
+        }
     }
     buildTypes {
         debug { minifyEnabled false; shrinkResources false }
@@ -29,4 +49,63 @@ dependencies {
     implementation 'androidx.camera:camera-view:1.3.4'
     implementation 'androidx.activity:activity:1.9.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1' // test-only, not in the APK
+    testImplementation 'org.mockito:mockito-core:5.14.2' // test-only, not in the APK
+    testImplementation 'org.json:json:20240303' // the real org.json on the JVM, where android.jar only stubs it
+    // The desktop build of the same runtime, for the JVM tests only: the Android artifact carries
+    // arm64 libraries a test JVM cannot load, and ai.onnxruntime.OnnxTensorLike loads the native
+    // library when the class initializes, so no test can touch a tensor without one.
+    testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.31.0'
+
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
+
+// Coverage: every line and branch a JVM can run, measured from the unit tests. The gate itself is
+// tools/coverage-ratchet.py; this only produces the report it reads.
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+// The tooling comes from cacah, our fork of JaCoCo, pinned to the tag v0.8.17-cacah.1 so the
+// version a measurement came from can be read back later. It differs from upstream only in three
+// filters for bytecode the Kotlin and Compose compilers write and no call site can reach; nothing
+// of ours is excluded. https://github.com/irvan-putra/cacah
+//
+// The agent stays on upstream. Filtering happens when the report is built, in core and report; the
+// agent only records probes and applies no filter. The agent cacah publishes on JitPack does not
+// instrument this app's own classes - the exec comes back with the library classes and none of
+// com.vanipy - so pinning it empties the measurement while the build stays green.
+configurations.configureEach {
+    if (name.startsWith('jacoco')) {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jacoco' && details.requested.name != 'org.jacoco.agent') {
+                details.useTarget("com.github.irvan-putra.cacah:${details.requested.name}:v0.8.17-cacah.1")
+            }
+        }
+    }
+}
+
+def appClasses = files(
+    fileTree(dir: layout.buildDirectory.dir('intermediates/javac/debug/compileDebugJavaWithJavac/classes'),
+        include: ['com/vanipy/onda/**'], exclude: ['**/R.class', '**/R$*.class', '**/BuildConfig.class'])
+)
+
+tasks.register('jacocoTestReport', JacocoReport) {
+    dependsOn 'testDebugUnitTest'
+    classDirectories.setFrom(appClasses)
+    sourceDirectories.setFrom(files('src/main/java'))
+    executionData.setFrom(fileTree(dir: layout.buildDirectory, includes: [
+        'outputs/unit_test_code_coverage/debugUnitTest/**/*.exec',
+        'jacoco/testDebugUnitTest.exec',
+        'jacoco-parts/*.exec',
+    ]))
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = true
+    }
 }

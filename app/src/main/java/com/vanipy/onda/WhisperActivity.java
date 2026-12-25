@@ -95,13 +95,22 @@ public class WhisperActivity extends Activity {
         refreshModelState();
     }
 
+    /**
+     * The engine this screen loads. The real one needs the ONNX runtime and a model on disk; a unit
+     * test replaces this so it can reach what the screen does with an engine - what it says while
+     * loading, and what it does with a transcript - without either.
+     */
+    protected WhisperEngine makeEngine() throws Exception {
+        return new WhisperEngine(ModelStore.dir(this), getAssets().open("mel_filters.txt"));
+    }
+
     private void refreshModelState() {
         if (ModelStore.isDownloaded(this, ModelStore.WHISPER)) {
             status.setText("Model on device (~72 MB). Loading engine...");
             recordBtn.setEnabled(false);
             new Thread(() -> {
                 try {
-                    engine = new WhisperEngine(ModelStore.dir(this), getAssets().open("mel_filters.txt"));
+                    engine = makeEngine();
                     runOnUiThread(() -> {
                         status.setText("Ready. Pick a language, tap Record, speak, tap Stop.");
                         recordBtn.setEnabled(true);
@@ -116,6 +125,17 @@ public class WhisperActivity extends Activity {
             recordBtn.setEnabled(false);
             showDownloadUi();
         }
+    }
+
+    /**
+     * Starts the model download.
+     *
+     * <p>This is a seam: the download is a network boundary, and the panel that reports it - the
+     * progress mapping, the removal on success, the retry line on failure - is ordinary code that a
+     * test can drive by answering the callback itself.
+     */
+    protected void startDownload(ModelStore.Callback callback) {
+        ModelStore.download(this, ModelStore.WHISPER, callback);
     }
 
     private void showDownloadUi() {
@@ -135,12 +155,12 @@ public class WhisperActivity extends Activity {
         TextView err = new TextView(this);
         err.setTextColor(0xFFCC0000);
         panel.addView(err);
-        int idx = recordBtn != null ? ((LinearLayout) recordBtn.getParent()).indexOfChild(recordBtn) : 1;
+        int idx = ((LinearLayout) recordBtn.getParent()).indexOfChild(recordBtn);
         ((LinearLayout) recordBtn.getParent()).addView(panel, idx);
         btn.setOnClickListener(v -> {
             btn.setEnabled(false);
             bar.setVisibility(View.VISIBLE);
-            ModelStore.download(this, ModelStore.WHISPER, new ModelStore.Callback() {
+            startDownload(new ModelStore.Callback() {
                 @Override public void onProgress(long done, long total) {
                     bar.setProgress((int) (100 * done / Math.max(1, total)));
                 }
@@ -188,28 +208,59 @@ public class WhisperActivity extends Activity {
         recordBtn.setText("Stop");
         resultView.setText("Recording... up to 30 s. Tap Stop when done.");
         recordThread = new Thread(() -> {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
-            int minBuf = AudioRecord.getMinBufferSize(MelSpectrogram.SR,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC, MelSpectrogram.SR,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, 64000));
             try {
-                rec.startRecording();
-                byte[] buf = new byte[6400];
-                while (recording && pcmBytes.size() < MelSpectrogram.N_SAMPLES * 2) {
-                    int n = rec.read(buf, 0, buf.length);
-                    if (n > 0) pcmBytes.write(buf, 0, n);
-                }
+                captureAudio(pcmBytes);
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Recording failed: " + e.getMessage()));
-            } finally {
-                try { rec.stop(); } catch (Exception ignored) {}
-                rec.release();
             }
             recording = false;
             runOnUiThread(this::transcribeCaptured);
         });
         recordThread.start();
+    }
+
+    /**
+     * Records from the microphone into {@code sink} until Stop or the 30 s cap.
+     *
+     * <p>This is a seam: the microphone is a device boundary no unit test can cross, and everything
+     * around it - the cap, the read loop, the buffer arithmetic - is ordinary code that can be
+     * tested once the device is out of the way.
+     */
+    protected void captureAudio(ByteArrayOutputStream sink) throws Exception {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+        int minBuf = AudioRecord.getMinBufferSize(MelSpectrogram.SR,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC, MelSpectrogram.SR,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, 64000));
+        try {
+            rec.startRecording();
+            pump(sink, () -> recording, buf -> rec.read(buf, 0, buf.length));
+        } finally {
+            try { rec.stop(); } catch (Exception ignored) {}
+            rec.release();
+        }
+    }
+
+    /**
+     * Where samples come from. A seam: on the device this is the microphone, and in a test it is
+     * whatever the test wants the microphone to have heard.
+     */
+    protected interface SampleSource {
+        int read(byte[] buf) throws Exception;
+    }
+
+    /**
+     * The read loop: keep asking for samples until Stop or the 30 s cap, and ignore reads that
+     * returned nothing. This is the part of the capture a test can own, because the samples come in
+     * through {@code source} rather than from a device.
+     */
+    protected void pump(ByteArrayOutputStream sink, java.util.function.BooleanSupplier keepGoing,
+            SampleSource source) throws Exception {
+        byte[] buf = new byte[6400];
+        while (keepGoing.getAsBoolean() && sink.size() < MelSpectrogram.N_SAMPLES * 2) {
+            int n = source.read(buf);
+            if (n > 0) sink.write(buf, 0, n);
+        }
     }
 
     private void transcribeCaptured() {
