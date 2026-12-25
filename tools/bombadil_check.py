@@ -238,14 +238,27 @@ def summary(states, actions, locations, seconds):
 def check(seconds):
     """Run the check and return the exit code."""
     if not os.path.isdir(os.path.join(ROOT, BASE)):
-        print("bombadil check: skipped: this repository has no %s/ to drive" % BASE)
-        return 0
+        print(
+            "bombadil check: no %s/ directory to drive, so this check ran nothing; "
+            "a pass here would say nothing about any page" % BASE
+        )
+        return 1
+    if not any(os.scandir(os.path.join(ROOT, BASE))):
+        print(
+            "bombadil check: %s/ is empty, so there is no page to drive; a pass here would "
+            "say nothing about any page" % BASE
+        )
+        return 1
     if not os.path.isfile(BIN):
         print(
             "bombadil check: %s is missing; run python3 tools/bootstrap.py first" % BIN
         )
         return 1
-    origin, close = serve(ROOT)
+    try:
+        origin, close = serve(ROOT)
+    except OSError as e:
+        print("bombadil check: could not serve %s/ on 127.0.0.1: %s" % (BASE, e))
+        return 1
     try:
         code, output, timed_out = run(BIN, origin, seconds, TRACE)
     finally:
@@ -273,7 +286,7 @@ def check(seconds):
     states, actions, locations = states_of(text)
     if not states or not actions:
         print(
-            "bombadil check: the run reached %d states with %d kinds of action, so a pass "
+            "bombadil check: the run drove nothing: %d states, %d kinds of action, so a pass "
             "here would say nothing about the site" % (states, len(actions))
         )
         if output.strip():
@@ -290,7 +303,11 @@ def main(argv):
     parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args(argv)
     if args.serve:
-        origin, close = serve(ROOT, args.port)
+        try:
+            origin, close = serve(ROOT, args.port)
+        except OSError as e:
+            print("bombadil check: could not serve %s/ on 127.0.0.1:%d: %s" % (BASE, args.port, e))
+            return 1
         print("serving %s at %s" % (os.path.join(ROOT, BASE), origin))
         try:
             threading.Event().wait()
