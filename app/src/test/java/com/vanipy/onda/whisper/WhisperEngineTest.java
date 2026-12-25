@@ -314,6 +314,77 @@ public class WhisperEngineTest {
         assertEquals(9, e.languageToken("<|nothingspecial|>", 9));
     }
 
+
+    // ---- the seam's own defaults ------------------------------------------------------------
+
+    /** The engine with only the session factory replaced, so the other four defaults are the real ones. */
+    private static class Defaults extends WhisperEngine {
+        static boolean realSessions;
+
+        Defaults(File dir) throws Exception {
+            super(dir, filters());
+        }
+
+        @Override protected OrtSession openSession(OrtEnvironment env, String path,
+                OrtSession.SessionOptions opts) throws Exception {
+            if (realSessions) return super.openSession(env, path, opts);
+            return mock(OrtSession.class);
+        }
+    }
+
+    @Test public void theSeamDefaultsAreTheRealRuntimeCalls() throws Exception {
+        File dir = modelDir(true);
+        Defaults.realSessions = false;
+        Defaults e = new Defaults(dir);
+
+        assertNotNull("the real environment is what the app gets", e.environment());
+        assertEquals("he", e.openTokenizer(new File(dir, "whisper_tokenizer.json")).decode(
+                java.util.Arrays.asList(1)));
+        float[][] mel = e.mel(new float[16000]);
+        assertEquals("the real front end fills every mel row", 80, mel.length);
+        assertEquals(3000, mel[0].length);
+
+        Defaults.realSessions = true;
+        try {
+            e.openSession(e.environment(), new File(dir, "whisper_encoder.onnx").getAbsolutePath(),
+                    new OrtSession.SessionOptions());
+            fail("a file that is not a model must not open as one");
+        } catch (Exception expected) {
+            assertTrue("the runtime's own complaint, not ours: " + expected,
+                    expected instanceof ai.onnxruntime.OrtException);
+        }
+
+        Defaults.realSessions = false;
+        OrtSession session = mock(OrtSession.class);
+        doThrow(new ai.onnxruntime.OrtException("no session behind this mock"))
+                .when(session).run(any(java.util.Map.class));
+        try {
+            e.runSession(session, Collections.<String, OnnxTensor>emptyMap());
+            fail("the default is the session's own call, and it failed");
+        } catch (Exception expected) {
+            assertTrue(expected instanceof ai.onnxruntime.OrtException);
+        }
+    }
+
+    @Test public void aResultThatRefusesToCloseDoesNotHideTheTranscription() throws Exception {
+        Engine e = engine(true);
+        OrtSession.Result init = decoderResult(1, logitsWith(1), "present.decoder.k");
+        OrtSession.Result first = decoderResult(2, logitsWith(2), "present.decoder.k");
+        OrtSession.Result last = decoderResult(50257, logitsWith(50257), "present.decoder.k");
+        for (OrtSession.Result r : java.util.Arrays.asList(init, first, last)) {
+            doThrow(new ai.onnxruntime.OrtException("already closed")).when(r).close();
+        }
+        Engine.script.add(encoderResult());
+        Engine.script.add(init);
+        Engine.script.add(first);
+        Engine.script.add(last);
+
+        WhisperEngine.Result result = e.transcribe(new float[16000]);
+
+        assertEquals("hello", result.text);
+        assertEquals(2, result.tokens);
+    }
+
     // ---- close ------------------------------------------------------------------------------
 
     @Test public void closeClosesEverySessionItOpened() throws Exception {
