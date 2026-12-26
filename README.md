@@ -72,4 +72,11 @@ AGPL-3.0: the GNU Affero General Public License, version 3 (see `LICENSE`). Decl
 
 ---
 
+## Roadmap
+
+One line per open item, and the line points at the issue that carries it.
+
+- [#3 The coverage ratchet has never run in CI](https://github.com/irvan-putra/onda/issues/3)
+- [#6 Drive the site in a real browser before it deploys](https://github.com/irvan-putra/onda/issues/6)
+
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
