@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: onda-identity-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
