@@ -35,7 +35,7 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
       # The same gate kemas runs, in the same shape and with the same message: the report is built
-      # from the tests that just ran, and tools/coverage-ratchet.py compares it against
+      # from the tests that just ran, and tools/coverage-gate.py compares it against
       # tools/coverage-baseline.json and names what is short. It fails on purpose. onda is short by
       # a known amount - the camera screen, the model loading paths and the sensor rows - and a
       # baseline set to today's number would turn that into a green check that protects nothing.
@@ -43,7 +43,7 @@ jobs:
         if: always() && !cancelled()
         run: |
           gradle --no-daemon :app:jacocoTestReport -x testDebugUnitTest
-          python3 tools/coverage-ratchet.py
+          python3 tools/coverage-gate.py
 
       - name: Assert APK identity and bundled launcher icons
         shell: bash

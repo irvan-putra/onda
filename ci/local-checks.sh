@@ -127,11 +127,11 @@ coverage() {
     # .github/workflows/coverage.yml, so the check names that version rather than guessing one.
     command -v gradle >/dev/null 2>&1 \
         || fail "gradle is not on PATH; CI runs this gate with gradle 8.7, the version .github/workflows/coverage.yml pins"
-    [ -f tools/coverage-ratchet.py ] || fail "tools/coverage-ratchet.py is missing, so there is no gate to run"
+    [ -f tools/coverage-gate.py ] || fail "tools/coverage-gate.py is missing, so there is no gate to run"
     gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport >/dev/null \
         || fail "the unit tests or the JaCoCo report failed; run gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport here to see why"
-    python3 tools/coverage-ratchet.py >/dev/null \
-        || fail "the coverage gate is red; run python3 tools/coverage-ratchet.py here to see which measure is short"
+    python3 tools/coverage-gate.py >/dev/null \
+        || fail "the coverage gate is red; run python3 tools/coverage-gate.py here to see which measure is short"
     echo "coverage: every measure is at 100 over everything this repository writes"
 }
 
