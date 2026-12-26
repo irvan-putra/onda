@@ -27,6 +27,12 @@ steps {
   // promise it never handles, logs an error or answers 4xx/5xx. It serves the site on
   // 127.0.0.1 and never touches the deployed URL; the binary is pinned in tools/bootstrap.py,
   // which is the only place its version appears. Added 2026-12-26.
+  // The coverage gate: the unit tests, the JaCoCo report, then the ratchet that requires 100 on
+  // instructions, branches, functions and lines over everything this repository writes. It runs
+  // here because a check a person can only meet by pushing is a check that fails after pushing.
+  ["coverage"] {
+    check = "\(script) coverage"
+  }
   ["bombadil"] {
     check = "python3 \"$(git rev-parse --show-toplevel)/tools/bootstrap.py\" && python3 \"$(git rev-parse --show-toplevel)/tools/bombadil_check.py\""
   }

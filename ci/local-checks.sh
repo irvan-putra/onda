@@ -1,7 +1,7 @@
 #!/bin/sh
 # The local, deterministic half of patuh's rules, as commands hk calls.
 #
-#     sh ci/local-checks.sh <identity|guards|pins|files>
+#     sh ci/local-checks.sh <identity|guards|pins|files|coverage>
 #
 # Each one exits non-zero with one line saying what is wrong. Nothing here reads
 # the network: the references the guards and the pin are checked against live in
@@ -119,7 +119,23 @@ files() {
     echo "files: the disclosure, licence and maintainer files are here"
 }
 
+coverage() {
+    # The gate CI runs and a deploy waits on, as a check a person can run before pushing. It runs the
+    # tests and the report itself rather than reading whatever report happens to be lying in
+    # app/build: a gate that reads a stale figure passes on work it never measured.
+    # The Gradle this repository uses: there is no wrapper here, and CI pins the version in
+    # .github/workflows/coverage.yml, so the check names that version rather than guessing one.
+    command -v gradle >/dev/null 2>&1 \
+        || fail "gradle is not on PATH; CI runs this gate with gradle 8.7, the version .github/workflows/coverage.yml pins"
+    [ -f tools/coverage-ratchet.py ] || fail "tools/coverage-ratchet.py is missing, so there is no gate to run"
+    gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport >/dev/null \
+        || fail "the unit tests or the JaCoCo report failed; run gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport here to see why"
+    python3 tools/coverage-ratchet.py >/dev/null \
+        || fail "the coverage gate is red; run python3 tools/coverage-ratchet.py here to see which measure is short"
+    echo "coverage: every measure is at 100 over everything this repository writes"
+}
+
 case "${1:-}" in
-    identity|guards|pins|files) "$1" ;;
-    *) fail "usage: sh ci/local-checks.sh <identity|guards|pins|files>" ;;
+    identity|guards|pins|files|coverage) "$1" ;;
+    *) fail "usage: sh ci/local-checks.sh <identity|guards|pins|files|coverage>" ;;
 esac
