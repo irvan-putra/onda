@@ -1,6 +1,6 @@
 name: sign test apk
 # Manual only. Tests, builds the debug variant and re-signs it with the dedicated onda key. Uploads a workflow artifact only.
-# DRAFT, NOT ACTIVE until the onda signing key exists, its four secrets are set, and the three values marked SET below are filled in.
+# Live: the onda signing key exists, its four secrets are set, and the values below match app/build.gradle.
 # This workflow only uploads a signed APK artifact; it does not create a release, tag or commit.
 # Publishing that artifact is a separate step; this workflow does not establish human review.
 on:
@@ -36,9 +36,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      # SET: 64 hex digits (uppercase) of the key certificate, printed by the key generator. Not a secret.
+      # The key certificate's SHA-256: 64 uppercase hex digits, printed by the key generator. Not a secret.
       EXPECTED_CERT_SHA256: ADE7D4BF8BD31E06CBBC01D9331F6F74F390C985C7F67E10511CD37C96F0534F
-      # SET per release: must equal app/build.gradle and the icon badge. Edit in the release commit.
+      # Per release: must equal app/build.gradle and the icon badge. Edit in the release commit.
       EXPECTED_VERSION_NAME: '0.2.3'
       EXPECTED_VERSION_CODE: '5'
       EXPECTED_PACKAGE: com.vanipy.onda
