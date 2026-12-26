@@ -12,4 +12,3 @@ was fetched once on 21 December 2026.
 
 ## Own pages and artifacts
 
-- 15 November 2026: <https://github.com/irvan-putra/edge-ai-lab> - The old edge-ai-lab repo, now onda. Not used in this repo.
