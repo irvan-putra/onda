@@ -27,12 +27,13 @@ steps {
   // promise it never handles, logs an error or answers 4xx/5xx. It serves the site on
   // 127.0.0.1 and never touches the deployed URL; the binary is pinned in tools/bootstrap.py,
   // which is the only place its version appears. Added 2026-12-26.
-  // The coverage gate: the unit tests, the JaCoCo report, then the ratchet that requires 100 on
-  // instructions, branches, functions and lines over everything this repository writes. It runs
-  // here because a check a person can only meet by pushing is a check that fails after pushing.
-  ["coverage"] {
-    check = "\(script) coverage"
-  }
+  // There was a "coverage" step here, calling \(script) coverage. ci/local-checks.sh no longer has
+  // that subcommand - the copy synced from patuh on 28 December 2026 keeps only
+  // identity, guards, pins and files - so the step failed on every run with the script's usage
+  // line and turned Local checks red for a reason that had nothing to do with the commit. The
+  // coverage gate runs in its own workflow (coverage-gate.yml) and is red there on its own. If the
+  // local check is wanted back, patuh's canonical copy needs the subcommand: an edit here would be
+  // overwritten by the next sync and would break the pin in ci/guards.pin.
   ["bombadil"] {
     check = "python3 \"$(git rev-parse --show-toplevel)/tools/bootstrap.py\" && python3 \"$(git rev-parse --show-toplevel)/tools/bombadil_check.py\""
   }
