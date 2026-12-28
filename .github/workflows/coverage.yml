@@ -1,9 +1,10 @@
 name: coverage
 
-# The coverage gate on its own: the unit tests, the JaCoCo report, then tools/coverage-gate.py,
-# which requires 100 on all four measures over everything this repository writes - tests included -
-# and prints the product figure beside the total. Deploys wait on this workflow rather than running
-# beside it.
+# The unit tests and the JaCoCo report, and the workflow the site deploy waits on. The gate that
+# reads the report - 100 on all four measures over everything this repository writes - is its own
+# workflow (coverage-gate.yml), because coverage is not a deploy blocker (Irvan, 28 December 2026:
+# "okay 1 and make sure we have similar setup for all repod"). If the tests cannot run, nothing
+# deploys; a figure below 100 fails the gate workflow and shows as red there.
 on:
   push:
     branches: [main]
@@ -47,9 +48,18 @@ jobs:
       - name: The JaCoCo report, whatever the tests did
         if: always()
         run: gradle --no-daemon :app:jacocoTestReport -x testDebugUnitTest
-      - name: Coverage gate
+      # The report leaves this workflow as an artifact, and the gate reads it in its own
+      # workflow (coverage-gate.yml): the site deploy waits on this one, and coverage is not a
+      # deploy blocker (Irvan, 28 December 2026: "okay 1 and make sure we have similar setup for
+      # all repod"). The tests still gate the deploy; only the threshold moved.
+      - name: Keep the report the gate reads
         if: always()
-        run: python3 tools/coverage-gate.py
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
