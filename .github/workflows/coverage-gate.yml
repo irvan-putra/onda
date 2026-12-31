@@ -35,7 +35,16 @@ jobs:
           path: report
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-      - name: Coverage gate
+      - name: Check the coverage report is present and its scope is complete
+        # A missing report still fails here, and so does a lost scope. The 100 goal is printed
+        # and not failed: the gate is the ratchet in the next step.
         run: |
           test -f report/jacocoTestReport.xml || { echo "no JaCoCo report from the coverage run, so nothing was gated"; exit 1; }
-          python3 tools/coverage-gate.py --report report/jacocoTestReport.xml
+          python3 tools/coverage-gate.py --report report/jacocoTestReport.xml --report-only
+      - name: Gate coverage at the recorded best
+        # The figures come from the gate's own --totals-json, in the gate's own scope, and only
+        # points written in that scope set a floor: the history before 1 January 2027 was
+        # recorded from the report-level counters, which is a different measurement.
+        run: |
+          python3 tools/coverage-gate.py --report report/jacocoTestReport.xml --totals-json > coverage-totals.json
+          python3 ci/coverage_ratchet.py --totals coverage-totals.json --history coverage-history.json

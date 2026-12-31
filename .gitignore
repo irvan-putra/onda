@@ -5,3 +5,7 @@ local.properties
 
 # The pinned bombadil binary and the trace a run keeps (tools/bootstrap.py)
 .tools/
+
+# Bytecode: machine and Python-version specific, and it dirties every run
+__pycache__/
+*.pyc

@@ -34,24 +34,34 @@ ROOT = os.path.dirname(HERE)
 DEFAULT = os.path.join(ROOT, "coverage-history.json")
 
 
-def parse_jacoco(xml):
-    """The report-level counters, as percentages and as the raw counts.
+def gate_module():
+    """tools/coverage-gate.py, loaded by path: its filename has a hyphen, so it cannot be imported."""
+    import importlib.util
+    path = os.path.join(HERE, "coverage-gate.py")
+    spec = importlib.util.spec_from_file_location("coverage_gate", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-    The counts matter: one aggregate line over every repository has to weight a
-    large repository above a small one, and that cannot be done from percentages
-    (Irvan, app chat 2026-12-26 19:16).
+
+def parse_jacoco(xml):
+    """The counters this repository's gate judges on, as percentages and as the raw counts.
+
+    The figures come from the gate's own scope rule, because the point recorded here and the
+    gate that fails a run have to measure the same thing. Reading the report-level counters,
+    as this did before, recorded a different measurement from the one the gate judges.
+
+    The counts matter: one aggregate line over every repository has to weight a large
+    repository above a small one, and that cannot be done from percentages (Irvan, app chat
+    2026-12-26 19:16).
     """
-    out = {}
-    for kind, name in (("INSTRUCTION", "statements"), ("BRANCH", "branches"),
-                       ("METHOD", "functions"), ("LINE", "lines")):
-        found = re.findall(r'<counter type="%s" missed="(\d+)" covered="(\d+)"/>' % kind, xml)
-        if not found:
-            continue
-        missed, covered = int(found[-1][0]), int(found[-1][1])
-        total = missed + covered
-        out[name] = covered
-        out[name + "_total"] = total
-    return _with_percentages(out)
+    gate = gate_module()
+    out = _with_percentages(gate.history_counts(gate.totals_from_xml(xml)))
+    # The scope this point was measured in. Points written before 1 January 2027 carry no
+    # marker and are the report-level figures, a different measurement; the ratchet only
+    # holds a floor from points in its own scope.
+    out["scope"] = "coverage-gate"
+    return out
 
 
 def parse_lcov(text):

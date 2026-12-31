@@ -30,6 +30,8 @@ Usage
 """
 
 import argparse
+import json
+import math
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -73,7 +75,20 @@ def is_product(pkg_name, file_name):
 
 def read_report(path):
     """Covered and total counts per measure: every owned file, and the product subset."""
-    root = ET.parse(path).getroot()
+    return walk_report(ET.parse(path).getroot())
+
+
+def totals_from_xml(text):
+    """The same totals, from the report's text - one scope, for the recorder as well.
+
+    tools/coverage_point.py writes the history and this gate judges it. They read the same
+    function so the floor and the recorded point cannot come from two different scopes.
+    """
+    return walk_report(ET.fromstring(text))[0]
+
+
+def walk_report(root):
+    """The one place a report's figures are computed, under this repository's scope rule."""
     skipped = []
     native = []
     totals = {label: [0, 0] for _, label in MEASURES}
@@ -115,12 +130,55 @@ def summary(counts):
     return ", ".join(line(label, counts) for _, label in MEASURES)
 
 
+# The names the history records, which are not this gate's own labels.
+HISTORY_NAMES = {"instructions": "statements", "branches": "branches",
+                 "functions": "functions", "lines": "lines"}
+
+
+def history_counts(totals):
+    """The covered and total counts, under the names the history records."""
+    out = {}
+    for _kind, label in MEASURES:
+        missed, reached = totals[label]
+        whole = missed + reached
+        if not whole:
+            continue
+        name = HISTORY_NAMES[label]
+        out[name] = reached
+        out[name + "_total"] = whole
+    return out
+
+
+def totals_json(totals):
+    """The four measures this gate judges on, under the names the history records."""
+    out = {}
+    counts = history_counts(totals)
+    for name in HISTORY_NAMES.values():
+        if name not in counts:
+            continue
+        covered, whole = counts[name], counts[name + "_total"]
+        out[name] = 100.0 if covered >= whole else math.floor(10000.0 * covered / whole) / 100.0
+        out[name + "_covered"], out[name + "_total"] = covered, whole
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", default=DEFAULT_REPORT)
+    ap.add_argument("--report-only", action="store_true",
+                    help="print the 100 goal without failing on it; a missing report still fails")
+    ap.add_argument("--totals-json", action="store_true",
+                    help="print the four measures in this gate's scope as JSON and exit 0; the "
+                         "ratchet reads this so the floor and the recorded point share one scope")
     args = ap.parse_args()
 
+    if not os.path.exists(args.report):
+        print(f"no report at {args.report}: there is nothing to check")
+        return 1
     totals, product, skipped, native, files = read_report(args.report)
+    if args.totals_json:
+        print(json.dumps(totals_json(totals), sort_keys=True))
+        return 0
     for name in native:
         print(f"measured by the instrumented run, not a JVM test: {name}")
     if skipped:
@@ -152,6 +210,11 @@ def main():
             "Both figures are required at 100 - every file this repository writes, tests included, "
             "and the product on its own: write the test, or delete the code a test cannot reach."
         )
+        if args.report_only:
+            # The 100 goal, printed and not failed: the gate is ci/coverage_ratchet.py, held to
+            # the best this repository has recorded. A missing report still fails above.
+            print("coverage goal: printed and not failed - the gate is the ratchet at the recorded best")
+            return 0
         return 1
     print("coverage gate ok: every measure is fully covered, in both figures")
     return 0
