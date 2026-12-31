@@ -130,6 +130,21 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(2, out.returncode)
         self.assertIn("partial read", out.stderr)
 
+    def test_a_difference_too_small_to_print_is_not_a_loss(self):
+        """The figure is a full-precision float; the page records and prints two decimals.
+        44.7685 against a floor of 44.77 prints as a tie on both sides, so it is not a loss."""
+        out = self.run_ratchet(self.totals(44.7685), self.write("h.json", {"points": [
+            {"run_id": "1", "scope": "coverage-gate", "statements": 44.77, "branches": 100.0,
+             "functions": 100.0, "lines": 90.0}]}))
+        self.assertEqual(0, out.returncode, out.stdout + out.stderr)
+
+    def test_a_drop_the_page_can_show_still_fails(self):
+        """44.76 against a floor of 44.77 differs in the printed digits, so it is a loss."""
+        out = self.run_ratchet(self.totals(44.76), self.write("h.json", {"points": [
+            {"run_id": "1", "scope": "coverage-gate", "statements": 44.77, "branches": 100.0,
+             "functions": 100.0, "lines": 90.0}]}))
+        self.assertEqual(1, out.returncode)
+        self.assertIn("statements", out.stdout)
 
 if __name__ == "__main__":
     unittest.main()

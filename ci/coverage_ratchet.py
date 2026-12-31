@@ -100,9 +100,15 @@ def main(argv=None):
         if measure not in current:
             continue
         floor = best[measure]
-        ok = current[measure] + 1e-9 >= floor
+        # Compared at the precision the page records and prints: two decimals. The figure is a
+        # full-precision float and the floor comes from the history; a difference in the third
+        # decimal printed as a tie and still failed, so a line could say BELOW while showing the
+        # same figure as its floor. A drop the page can show still fails (main, 1 January 2027).
+        shown = round(current[measure], 2)
+        floor_shown = round(floor, 2)
+        ok = shown >= floor_shown
         print("  %-11s %6.2f%%   floor %6.2f%%   %s"
-              % (measure, current[measure], floor, "at or above" if ok else "BELOW"))
+              % (measure, shown, floor_shown, "at or above" if ok else "BELOW"))
         if not ok:
             short.append(measure)
     print()
