@@ -82,3 +82,6 @@ One line per open item, and the line points at the issue that carries it.
 - **The three questions before another model goes on the phone (idea).** Running a small model on the device answers the first of [Yoga's three questions](https://vanipy.com/kaji/ai-subset-software-engineering/) locally; the other two are what reliable, safe and controllable mean with no server behind the model, and whether the person holding the phone is better off than with the cloud version. [#8](https://github.com/irvan-putra/onda/issues/8)
 
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
+- [#3 The coverage ratchet has never run in CI](https://github.com/irvan-putra/onda/issues/3)
+- [#7 Mutation testing: PIT on the JVM unit tests, the gate and the first measurement](https://github.com/irvan-putra/onda/issues/7)
+- [#8 Roadmap: the three questions before another model goes on the phone](https://github.com/irvan-putra/onda/issues/8)
