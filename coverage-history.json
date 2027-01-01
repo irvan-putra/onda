@@ -746,6 +746,24 @@
    "lines_total": 1054,
    "scope": "coverage-gate",
    "source": "0581e7d13e8a4ad330ac829cedcb68a0b89be26c"
+  },
+  {
+   "run_id": "53168014124",
+   "run_at": "2027-01-01T16:46:22Z",
+   "statements": 23.72,
+   "statements_covered": 1668,
+   "statements_total": 7030,
+   "branches": 33.51,
+   "branches_covered": 120,
+   "branches_total": 358,
+   "functions": 15.54,
+   "functions_covered": 23,
+   "functions_total": 148,
+   "lines": 25.33,
+   "lines_covered": 267,
+   "lines_total": 1054,
+   "scope": "coverage-gate",
+   "source": "0581e7d13e8a4ad330ac829cedcb68a0b89be26c"
   }
  ]
 }
