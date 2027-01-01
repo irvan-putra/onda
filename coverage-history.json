@@ -800,6 +800,24 @@
    "lines_total": 1054,
    "scope": "coverage-gate",
    "source": "0581e7d13e8a4ad330ac829cedcb68a0b89be26c"
+  },
+  {
+   "run_id": "53172589319",
+   "run_at": "2027-01-01T17:23:57Z",
+   "statements": 97.96,
+   "statements_covered": 6887,
+   "statements_total": 7030,
+   "branches": 94.41,
+   "branches_covered": 338,
+   "branches_total": 358,
+   "functions": 95.27,
+   "functions_covered": 141,
+   "functions_total": 148,
+   "lines": 97.81,
+   "lines_covered": 1031,
+   "lines_total": 1054,
+   "scope": "coverage-gate",
+   "source": "0581e7d13e8a4ad330ac829cedcb68a0b89be26c"
   }
  ]
 }
