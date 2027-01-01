@@ -18,6 +18,11 @@ concurrency:
   group: coverage-gate-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
+env:
+  # The one ratchet, fetched from patuh at this commit instead of carried in the tree. Moving it is a
+  # bump of this line, in the same run of patuh's tools/bump_pins.py that moves the guard pins, and
+  # patuh's tools/ratchet_dry_run.py replays the new file against every repository's history first.
+  RATCHET_REF: 02c2d5a0521e7996aae63665cefedbc600a4af7f
 jobs:
   gate:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled' }}
@@ -41,10 +46,14 @@ jobs:
         run: |
           test -f report/jacocoTestReport.xml || { echo "no JaCoCo report from the coverage run, so nothing was gated"; exit 1; }
           python3 tools/coverage-gate.py --report report/jacocoTestReport.xml --report-only
+      - name: Fetch the ratchet
+        # The file this job is judged by, from patuh at RATCHET_REF. It prints the sha it fetched.
+        run: sh ci/fetch-ratchet.sh
+
       - name: Gate coverage at the recorded best
         # The figures come from the gate's own --totals-json, in the gate's own scope, and only
         # points written in that scope set a floor: the history before 1 January 2027 was
         # recorded from the report-level counters, which is a different measurement.
         run: |
           python3 tools/coverage-gate.py --report report/jacocoTestReport.xml --totals-json > coverage-totals.json
-          python3 ci/coverage_ratchet.py --totals coverage-totals.json --history coverage-history.json
+          python3 "$RUNNER_TEMP/coverage_ratchet.py" --totals coverage-totals.json --history coverage-history.json
