@@ -56,4 +56,4 @@ jobs:
         # recorded from the report-level counters, which is a different measurement.
         run: |
           python3 tools/coverage-gate.py --report report/jacocoTestReport.xml --totals-json > coverage-totals.json
-          python3 "$RUNNER_TEMP/coverage_ratchet.py" --totals coverage-totals.json --history coverage-history.json
+          python3 "$RUNNER_TEMP/coverage_ratchet.py" --totals coverage-totals.json --history coverage-history.json --slice total
