@@ -22,6 +22,7 @@ run can be recorded honestly instead of pretending to be a workflow.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -145,6 +146,35 @@ def through_prettier(path):
         print(f"record: prettier unavailable ({exc}); keeping the plain form", file=sys.stderr)
 
 
+def source_hash(commit, paths):
+    """The hash of the code this measurement covers: the tree at each measured path, combined.
+
+    Two points are comparable for noise when they measured the same code. The whole-repo tree is
+    not that: a docs commit or a record commit moves the tree without touching a line the
+    coverage tool measured, and a pair like that is exactly the one a tolerance has to be read
+    from (pantau, 1 January 2027). So each point carries the hash of the paths its slice actually
+    measures. One path is its git tree hash; several are combined in a stable order, which is one
+    implementation rather than a special case.
+
+    Returns None when the commit or a path cannot be resolved, so a point without a source hash
+    simply is not comparable and no tolerance is read from it.
+    """
+    if not commit or not paths:
+        return None
+    resolved = []
+    for path in sorted(set(paths)):
+        try:
+            done = subprocess.run(["git", "rev-parse", "%s:%s" % (commit, path)], cwd=ROOT,
+                                  capture_output=True, text=True, check=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        resolved.append((path, done.stdout.strip()))
+    if len(resolved) == 1:
+        return resolved[0][1]
+    joined = "\n".join("%s %s" % (path, sha) for path, sha in resolved)
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="record this run's coverage in this repository")
     ap.add_argument("--jacoco")
@@ -152,6 +182,14 @@ def main(argv=None):
     ap.add_argument("--istanbul")
     ap.add_argument("--history", default=DEFAULT)
     ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"))
+    ap.add_argument(
+        "--source-path",
+        action="append",
+        default=[],
+        help="a path whose code this measurement covers, or SLICE=PATH for one slice of a "
+        "multi-slice point (repeatable); the point records the combined hash of them so two "
+        "points that measured the same code can be compared",
+    )
     ap.add_argument("--now", default=None)
     args = ap.parse_args(argv)
 
@@ -180,7 +218,11 @@ def main(argv=None):
     now = args.now or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     doc = load(args.history)
-    added = append(doc, dict(run_id=run_id, run_at=now, **counts))
+    point = dict(run_id=run_id, run_at=now, **counts)
+    source = source_hash("HEAD", args.source_path)
+    if source:
+        point["source"] = source
+    added = append(doc, point)
     with open(args.history, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
         f.write("\n")

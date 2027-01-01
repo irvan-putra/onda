@@ -81,24 +81,24 @@ def tolerance_sources(history, slice_name):
     """
     with open(history, encoding="utf-8") as handle:
         document = json.load(handle)
-    at_tree = {}
+    at_source = {}
     for point, entry in slice_entries(document, slice_name):
-        tree = point.get("tree")
-        if not tree:
+        source = entry.get("source") or point.get("source")
+        if not source:
             continue
         for measure in MEASURES:
             value = entry.get(measure)
             if isinstance(value, (int, float)):
-                at_tree.setdefault(tree, {}).setdefault(measure, []).append(float(value))
+                at_source.setdefault(source, {}).setdefault(measure, []).append(float(value))
     widest = {}
-    for tree, measures in at_tree.items():
+    for source, measures in at_source.items():
         for measure, values in measures.items():
             if len(values) < 2:
                 continue
             low, high = min(values), max(values)
             gap = high - low
             if measure not in widest or gap > widest[measure][0]:
-                widest[measure] = (gap, tree, low, high)
+                widest[measure] = (gap, source, low, high)
     return widest
 
 
@@ -126,12 +126,13 @@ def judge(current, best, noise):
             continue
         floor_shown = round(floor, 2)
         allowed = round(noise.get(measure, 0.0), 2)
-        if shown >= floor_shown:
+        shortfall = round(floor_shown - shown, 2)
+        if shortfall <= 0:
             state = "at or above"
-        elif shown >= floor_shown - allowed:
+        elif shortfall <= allowed:
             state = "within the noise of it (%.2f allowed)" % allowed
         else:
-            state = "BELOW by %.2f (noise %.2f)" % (floor_shown - shown, allowed)
+            state = "BELOW by %.2f (noise %.2f)" % (shortfall, allowed)
             short.append((measure, shown, floor_shown))
         rows.append((measure, shown, floor_shown, state))
     return rows, short
@@ -177,13 +178,14 @@ def main(argv=None):
 
     print("coverage ratchet: %s, held to the best this slice has recorded" % slice_name)
     noise = {measure: found[0] for measure, found in sources.items()}
-    print("coverage ratchet: noise, read from two points recorded at one tree:")
+    print("coverage ratchet: noise, read from two points that measured the same source:")
     for measure in MEASURES:
         if measure in sources:
-            gap, tree, low, high = sources[measure]
-            print("  %-11s %5.2f  tree %s  %.2f and %.2f" % (measure, round(gap, 2), tree, low, high))
+            gap, source, low, high = sources[measure]
+            print("  %-11s %5.2f  source %s  %.2f and %.2f"
+                  % (measure, round(gap, 2), source, low, high))
         else:
-            print("  %-11s  0.00  no same-tree pair, so nothing is allowed" % measure)
+            print("  %-11s  0.00  no pair measured the same source, so nothing is allowed" % measure)
     print()
     rows, short = judge(current, best, noise)
     for measure, shown, floor_shown, state in rows:

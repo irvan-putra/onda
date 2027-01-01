@@ -150,6 +150,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coverage_ratchet as ratchet  # noqa: E402
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import coverage_ratchet as ratchet  # noqa: E402
+
+
 class Noise(unittest.TestCase):
     """The floor is the best ever recorded; the noise is how far the figure moves by itself."""
 
@@ -160,13 +164,13 @@ class Noise(unittest.TestCase):
         self.addCleanup(os.unlink, handle.name)
         return handle.name
 
-    def test_the_tolerance_is_the_widest_gap_between_two_points_at_one_tree(self):
+    def test_the_tolerance_is_the_widest_gap_between_two_points_of_one_source(self):
         history = self.history([
-            {"run_id": "1", "tree": "t1", "scope": "coverage-gate",
+            {"run_id": "1", "source": "s1", "scope": "coverage-gate",
              "statements": 87.46, "branches": 72.73, "functions": 86.61, "lines": 87.46},
-            {"run_id": "2", "tree": "t1", "scope": "coverage-gate",
+            {"run_id": "2", "source": "s1", "scope": "coverage-gate",
              "statements": 87.56, "branches": 72.99, "functions": 86.61, "lines": 87.56},
-            {"run_id": "3", "tree": "t2", "scope": "coverage-gate",
+            {"run_id": "3", "source": "s2", "scope": "coverage-gate",
              "statements": 80.00, "branches": 60.00, "functions": 86.61, "lines": 80.00},
         ])
         noise = ratchet.tolerances(history, "total")
@@ -175,11 +179,11 @@ class Noise(unittest.TestCase):
         # A measure that reads the same at both points has no gap to allow.
         self.assertAlmostEqual(noise["functions"], 0.00, places=6)
 
-    def test_a_measure_with_no_same_tree_pair_has_no_tolerance(self):
+    def test_a_measure_with_no_same_source_pair_has_no_tolerance(self):
         history = self.history([
-            {"run_id": "1", "tree": "t1", "scope": "coverage-gate",
+            {"run_id": "1", "source": "s1", "scope": "coverage-gate",
              "statements": 90.0, "branches": 90.0, "functions": 90.0, "lines": 90.0},
-            {"run_id": "2", "tree": "t2", "scope": "coverage-gate",
+            {"run_id": "2", "source": "s2", "scope": "coverage-gate",
              "statements": 80.0, "branches": 80.0, "functions": 80.0, "lines": 80.0},
         ])
         self.assertEqual(ratchet.tolerances(history, "total"), {})
@@ -195,6 +199,24 @@ class Noise(unittest.TestCase):
         current["statements"] = 86.5
         _rows, short = ratchet.judge(current, best, noise)
         self.assertEqual([measure for measure, _shown, _floor in short], ["statements"])
+
+
+    def test_two_points_at_different_trees_with_the_same_source_set_the_tolerance(self):
+        # The case that bit us: pantau's run changed only the ratchet, so the whole-repo tree
+        # moved while the Rust source did not. Comparability is the source hash, not the tree.
+        history = self.history([
+            {"run_id": "1", "tree": "tree-a", "source": "same", "scope": "coverage-gate",
+             "statements": 87.56, "branches": 73.04, "functions": 86.87, "lines": 87.56},
+            {"run_id": "2", "tree": "tree-b", "source": "same", "scope": "coverage-gate",
+             "statements": 87.54, "branches": 72.63, "functions": 86.86, "lines": 87.54},
+        ])
+        noise = ratchet.tolerances(history, "total")
+        self.assertAlmostEqual(noise["statements"], 0.02, places=6)
+        self.assertAlmostEqual(noise["branches"], 0.41, places=6)
+        current = {"statements": 87.54, "branches": 72.63, "functions": 86.86, "lines": 87.54}
+        best = {"statements": 87.56, "branches": 73.04, "functions": 86.87, "lines": 87.56}
+        _rows, short = ratchet.judge(current, best, noise)
+        self.assertEqual(short, [])
 
 
 if __name__ == "__main__":

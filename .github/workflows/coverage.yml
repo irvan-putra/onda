@@ -82,4 +82,4 @@ jobs:
         if: always() && github.event_name != 'pull_request'
         run: |
           test -f app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml || { echo "no jacoco report found, so nothing was recorded"; exit 0; }
-          sh ci/record-coverage.sh python3 tools/coverage_point.py --jacoco app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          sh ci/record-coverage.sh python3 tools/coverage_point.py --jacoco app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml --source-path app/src/main
