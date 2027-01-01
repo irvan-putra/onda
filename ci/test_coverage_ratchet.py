@@ -146,5 +146,56 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(1, out.returncode)
         self.assertIn("statements", out.stdout)
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import coverage_ratchet as ratchet  # noqa: E402
+
+
+class Noise(unittest.TestCase):
+    """The floor is the best ever recorded; the noise is how far the figure moves by itself."""
+
+    def history(self, points):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+        with handle:
+            json.dump({"points": points}, handle)
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_the_tolerance_is_the_widest_gap_between_two_points_at_one_tree(self):
+        history = self.history([
+            {"run_id": "1", "tree": "t1", "scope": "coverage-gate",
+             "statements": 87.46, "branches": 72.73, "functions": 86.61, "lines": 87.46},
+            {"run_id": "2", "tree": "t1", "scope": "coverage-gate",
+             "statements": 87.56, "branches": 72.99, "functions": 86.61, "lines": 87.56},
+            {"run_id": "3", "tree": "t2", "scope": "coverage-gate",
+             "statements": 80.00, "branches": 60.00, "functions": 86.61, "lines": 80.00},
+        ])
+        noise = ratchet.tolerances(history, "total")
+        self.assertAlmostEqual(noise["statements"], 0.10, places=6)
+        self.assertAlmostEqual(noise["branches"], 0.26, places=6)
+        # A measure that reads the same at both points has no gap to allow.
+        self.assertAlmostEqual(noise["functions"], 0.00, places=6)
+
+    def test_a_measure_with_no_same_tree_pair_has_no_tolerance(self):
+        history = self.history([
+            {"run_id": "1", "tree": "t1", "scope": "coverage-gate",
+             "statements": 90.0, "branches": 90.0, "functions": 90.0, "lines": 90.0},
+            {"run_id": "2", "tree": "t2", "scope": "coverage-gate",
+             "statements": 80.0, "branches": 80.0, "functions": 80.0, "lines": 80.0},
+        ])
+        self.assertEqual(ratchet.tolerances(history, "total"), {})
+
+    def test_a_run_inside_the_noise_passes_and_a_drop_past_it_fails(self):
+        # pantau's own llvm-cov points: 87.54 recorded against a 87.56 floor, with 0.10 of
+        # noise the same tree has already shown, is not a regression.
+        current = {"statements": 87.54, "branches": 72.99, "functions": 86.86, "lines": 87.54}
+        best = {"statements": 87.56, "branches": 73.04, "functions": 86.87, "lines": 87.56}
+        noise = {"statements": 0.10, "branches": 0.26, "functions": 0.26, "lines": 0.10}
+        _rows, short = ratchet.judge(current, best, noise)
+        self.assertEqual(short, [])
+        current["statements"] = 86.5
+        _rows, short = ratchet.judge(current, best, noise)
+        self.assertEqual([measure for measure, _shown, _floor in short], ["statements"])
+
+
 if __name__ == "__main__":
     unittest.main()
