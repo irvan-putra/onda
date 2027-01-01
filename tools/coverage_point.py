@@ -222,6 +222,14 @@ def main(argv=None):
     source = source_hash("HEAD", args.source_path)
     if source:
         point["source"] = source
+    # A point that names no scope or no source cannot set a floor: the ratchet skips it and says so.
+    # Writing one anyway adds a line to the history that can never be compared, so the recorder
+    # refuses instead of recording something the gate will have to explain away.
+    missing = [name for name in ("scope", "source") if not point.get(name)]
+    if missing:
+        print("coverage_point: this point names no %s, so the ratchet could never compare it - "
+              "nothing was recorded" % " and no ".join(missing), file=sys.stderr)
+        return 2
     added = append(doc, point)
     with open(args.history, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
