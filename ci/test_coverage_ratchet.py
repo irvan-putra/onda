@@ -82,6 +82,13 @@ class Ratchet(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
 
     def write(self, name, payload):
+        # A point that names its scope names the source it measured: the ratchet reads a floor only
+        # from a point that carries both, so a fixture meant to set one has to look like a point the
+        # recorder writes.
+        for point in payload.get("points", []) if isinstance(payload, dict) else []:
+            for entry in [point] + list(point.get("slices") or []):
+                if entry.get("scope") and not entry.get("source"):
+                    entry["source"] = "fixture"
         path = os.path.join(self.dir, name)
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle)
@@ -114,14 +121,15 @@ class Ratchet(unittest.TestCase):
         self.assertIn("recorded a baseline", out.stdout)
         self.assertIn("did not compare", out.stdout)
 
-    def test_a_point_with_no_scope_still_sets_a_floor(self):
-        """A single-slice repository has one scope, so a point recorded before scopes existed
-        belongs to it. Refusing it would wipe a floor that was honestly recorded."""
+    def test_a_point_that_names_no_scope_or_source_sets_no_floor_and_says_so(self):
+        """A point missing its scope or the source it measured cannot be shown to be the same
+        measurement of the same code, so it is not comparable and sets no floor."""
         out = self.run_ratchet(self.totals(50.0), self.write("old.json", {"points": [
             {"run_id": "1", "statements": 96.77, "branches": 81.14, "functions": 99.26,
              "lines": 99.65}]}))
-        self.assertEqual(1, out.returncode)
-        self.assertIn("96.77", out.stdout)
+        self.assertEqual(0, out.returncode)
+        self.assertIn("not comparable and set no floor", out.stdout)
+        self.assertIn("recorded a baseline", out.stdout)
 
     def test_two_named_scopes_are_refused_rather_than_compared(self):
         """A floor recorded in one scope and a verdict computed in another is not a comparison."""

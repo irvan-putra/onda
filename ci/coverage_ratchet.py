@@ -59,27 +59,54 @@ def slice_entries(document, slice_name):
 
 
 def comparable(entries, scope):
-    """(usable, other_scopes): the entries this run may be judged against, and the named scopes of
-    those it may not.
+    """(usable, skipped, other_scopes): the entries this run may be judged against, the ones that
+    name too little to be compared at all, and the named scopes of the ones it may not.
 
-    A point with no scope is not a refusal. In a single-slice repository there is only one scope, so
-    a point recorded before scopes existed belongs to it - refusing it would wipe a floor that was
-    honestly recorded and hand the repository a red for having a history. The refusal is for the
-    case the guard exists for: two named scopes in one history, where a floor recorded in one is
-    being compared with a run judged in the other, which is a comparison of two measurements.
+    A point sets a floor only when it names the scope it was judged in and the source it measured.
+    The scope names the measurement; the source names the code. A point missing either cannot be
+    shown to be the same measurement of the same code, so it stays in the history as not comparable
+    and sets no floor - the same rule the noise already follows, where a measure with no same-source
+    pair is allowed nothing. That is not a refusal: refusing it would hand the repository a red for
+    having a history, and using it would compare two measurements, which is what the guard exists to
+    stop. The refusal is kept for two named scopes.
     """
-    usable = [(point, entry) for point, entry in entries
-              if not entry.get("scope") or entry.get("scope") == scope]
-    others = {entry.get("scope") for _point, entry in entries
-              if entry.get("scope") and entry.get("scope") != scope}
-    return usable, others
+    usable, skipped, others = [], [], set()
+    for point, entry in entries:
+        named = entry.get("scope") or point.get("scope")
+        source = entry.get("source") or point.get("source")
+        if named and named != scope:
+            others.add(named)
+        elif not named or not source:
+            skipped.append((point, entry))
+        else:
+            usable.append((point, entry))
+    return usable, skipped, others
+
+
+def skipped_note(skipped, slice_name):
+    """The lines that say which points were left out, and why. A skip that says nothing is the same
+    fault as a comparison that says nothing."""
+    if not skipped:
+        return []
+    lines = ["coverage ratchet: %d point(s) of %s name no scope or no source, so they are not "
+             "comparable and set no floor:" % (len(skipped), slice_name)]
+    for point, entry in skipped[-5:]:
+        why = []
+        if not (entry.get("scope") or point.get("scope")):
+            why.append("no scope")
+        if not (entry.get("source") or point.get("source")):
+            why.append("no source")
+        lines.append("  run %s %s: %s"
+                     % (point.get("run_id"), (point.get("run_at") or "")[:10], " and ".join(why)))
+    return lines
 
 
 def entries_of(history, slice_name="total", scope="coverage-gate"):
     """The entries a floor or a noise figure may be read from, from a history file."""
     with open(history, encoding="utf-8") as handle:
         document = json.load(handle)
-    return comparable(slice_entries(document, slice_name), scope)[0]
+    usable, _skipped, _others = comparable(slice_entries(document, slice_name), scope)
+    return usable
 
 
 def floors(entries, slice_name=None):
@@ -189,12 +216,14 @@ def main(argv=None):
         print("coverage ratchet: no readable history (%s), so nothing can be held" % exc,
               file=sys.stderr)
         return 2
-    entries, other_scopes = comparable(slice_entries(document, slice_name), scope)
+    entries, skipped, other_scopes = comparable(slice_entries(document, slice_name), scope)
     if other_scopes:
         print("coverage ratchet: this history records %s in scope %s and this run was judged in "
               "scope %s - a floor and a verdict from two scopes is not a comparison"
               % (slice_name, ", ".join(sorted(other_scopes)), scope), file=sys.stderr)
         return 2
+    for line in skipped_note(skipped, slice_name):
+        print(line)
     best = floors(entries)
     sources = tolerance_sources(entries)
 
