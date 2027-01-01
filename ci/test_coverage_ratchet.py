@@ -114,13 +114,22 @@ class Ratchet(unittest.TestCase):
         self.assertIn("recorded a baseline", out.stdout)
         self.assertIn("did not compare", out.stdout)
 
-    def test_a_point_from_the_other_scope_sets_no_floor(self):
-        # Every point before 1 January 2027 was recorded from the report-level counters.
+    def test_a_point_with_no_scope_still_sets_a_floor(self):
+        """A single-slice repository has one scope, so a point recorded before scopes existed
+        belongs to it. Refusing it would wipe a floor that was honestly recorded."""
         out = self.run_ratchet(self.totals(50.0), self.write("old.json", {"points": [
             {"run_id": "1", "statements": 96.77, "branches": 81.14, "functions": 99.26,
              "lines": 99.65}]}))
-        self.assertEqual(0, out.returncode)
-        self.assertIn("recorded a baseline", out.stdout)
+        self.assertEqual(1, out.returncode)
+        self.assertIn("96.77", out.stdout)
+
+    def test_two_named_scopes_are_refused_rather_than_compared(self):
+        """A floor recorded in one scope and a verdict computed in another is not a comparison."""
+        out = self.run_ratchet(self.totals(90.0), self.write("h.json", {"points": [
+            {"run_id": "1", "scope": "other-gate", "statements": 90.0, "branches": 90.0,
+             "functions": 90.0, "lines": 90.0}]}))
+        self.assertEqual(2, out.returncode)
+        self.assertIn("two scopes is not a comparison", out.stderr)
 
     def test_a_partial_read_is_exit_two(self):
         out = self.run_ratchet(self.write("p.json", {"statements": 90.0}),

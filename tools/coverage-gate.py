@@ -160,6 +160,10 @@ def history_counts(totals):
 def totals_json(totals):
     """The four measures this gate judges on, under the names the history records."""
     out = {}
+    # The scope these figures were measured in. A floor recorded in one scope is not a verdict
+    # computed in another, and the ratchet refuses to compare them.
+    out["scope"] = "coverage-gate"
+
     counts = history_counts(totals)
     for name in HISTORY_NAMES.values():
         if name not in counts:

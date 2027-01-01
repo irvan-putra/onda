@@ -30,37 +30,64 @@ Exit codes: 0 every measure at or above its floor, 1 a measure fell below it,
 
 import argparse
 import json
+import os
 import sys
 
 MEASURES = ("statements", "branches", "functions", "lines")
 
 
 def load_totals(path):
+    """(figures, scope): the measures, and the scope the gate measured them in."""
     with open(path, encoding="utf-8") as handle:
         document = json.load(handle)
-    return {m: float(document[m]) for m in MEASURES if isinstance(document.get(m), (int, float))}
+    figures = {m: float(document[m]) for m in MEASURES if isinstance(document.get(m), (int, float))}
+    # A totals file with no scope came from a gate older than the scope name. The points that gate
+    # recorded were written under "coverage-gate", so that is the scope they belong to.
+    return figures, document.get("scope") or "coverage-gate"
 
 
 def slice_entries(document, slice_name):
-    """The entries of one slice that a floor or a noise figure may be read from."""
+    """Every entry of one slice, with the scope it was recorded in (None if it predates scopes)."""
+    entries = []
     for point in document.get("points", []):
         slices = point.get("slices") or []
         matching = [entry for entry in slices if entry.get("slice") == slice_name]
         candidates = matching if matching else ([point] if not slices else [])
-        # Only a point measured in this scope can set a floor: before 1 January 2027 the
-        # history was recorded from the report-level counters, which is a different
-        # measurement of the same report.
         for entry in candidates:
-            if entry.get("scope") == "coverage-gate":
-                yield point, entry
+            entries.append((point, entry))
+    return entries
 
 
-def floors(history, slice_name):
-    """The best each measure has ever recorded for this slice."""
+def comparable(entries, scope):
+    """(usable, other_scopes): the entries this run may be judged against, and the named scopes of
+    those it may not.
+
+    A point with no scope is not a refusal. In a single-slice repository there is only one scope, so
+    a point recorded before scopes existed belongs to it - refusing it would wipe a floor that was
+    honestly recorded and hand the repository a red for having a history. The refusal is for the
+    case the guard exists for: two named scopes in one history, where a floor recorded in one is
+    being compared with a run judged in the other, which is a comparison of two measurements.
+    """
+    usable = [(point, entry) for point, entry in entries
+              if not entry.get("scope") or entry.get("scope") == scope]
+    others = {entry.get("scope") for _point, entry in entries
+              if entry.get("scope") and entry.get("scope") != scope}
+    return usable, others
+
+
+def entries_of(history, slice_name="total", scope="coverage-gate"):
+    """The entries a floor or a noise figure may be read from, from a history file."""
     with open(history, encoding="utf-8") as handle:
         document = json.load(handle)
+    return comparable(slice_entries(document, slice_name), scope)[0]
+
+
+def floors(entries, slice_name=None):
+    """The best each measure has ever recorded for this slice, in this run's scope."""
+    if isinstance(entries, (str, os.PathLike)):
+        entries = entries_of(entries, slice_name or "total")
     best = {}
-    for _point, entry in slice_entries(document, slice_name):
+    for _point, entry in entries:
         for measure in MEASURES:
             value = entry.get(measure)
             if isinstance(value, (int, float)) and (measure not in best or value > best[measure]):
@@ -68,7 +95,7 @@ def floors(history, slice_name):
     return best
 
 
-def tolerance_sources(history, slice_name):
+def tolerance_sources(entries, slice_name=None):
     """Where each tolerance came from: the widest same-tree gap, and the two figures that made it.
 
     The number is not picked. Two points recorded at the same tree measured the same code, so
@@ -79,10 +106,10 @@ def tolerance_sources(history, slice_name):
     The pair travels with the figure so the run can print it: a tolerance nobody can audit is the
     same disease in a quieter form.
     """
-    with open(history, encoding="utf-8") as handle:
-        document = json.load(handle)
+    if isinstance(entries, (str, os.PathLike)):
+        entries = entries_of(entries, slice_name or "total")
     at_source = {}
-    for point, entry in slice_entries(document, slice_name):
+    for point, entry in entries:
         source = entry.get("source") or point.get("source")
         if not source:
             continue
@@ -146,7 +173,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     try:
-        current = load_totals(args.totals)
+        current, scope = load_totals(args.totals)
     except (OSError, ValueError) as exc:
         print("coverage ratchet: no usable figures (%s)" % exc, file=sys.stderr)
         return 2
@@ -156,12 +183,20 @@ def main(argv=None):
 
     slice_name = args.slice or "total"
     try:
-        best = floors(args.history, slice_name)
-        sources = tolerance_sources(args.history, slice_name)
+        with open(args.history, encoding="utf-8") as handle:
+            document = json.load(handle)
     except (OSError, ValueError) as exc:
         print("coverage ratchet: no readable history (%s), so nothing can be held" % exc,
               file=sys.stderr)
         return 2
+    entries, other_scopes = comparable(slice_entries(document, slice_name), scope)
+    if other_scopes:
+        print("coverage ratchet: this history records %s in scope %s and this run was judged in "
+              "scope %s - a floor and a verdict from two scopes is not a comparison"
+              % (slice_name, ", ".join(sorted(other_scopes)), scope), file=sys.stderr)
+        return 2
+    best = floors(entries)
+    sources = tolerance_sources(entries)
 
     missing = [m for m in best if m not in current]
     if missing:
