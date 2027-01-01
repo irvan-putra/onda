@@ -83,10 +83,29 @@ public class ClassifyDownloadTest {
         return sb.toString();
     }
 
+    /**
+     * Runs the main looper until the screen says the condition holds, or ten seconds pass.
+     *
+     * <p>The download runs on a worker thread and reports back through the main looper, so a fixed
+     * number of {@code idle()} calls is not a wait: 500 of them return in about seven milliseconds,
+     * and the worker's post lands after the last one whenever the machine is busy. That is the
+     * AssertionError seen in the coverage run of 2 January 2027, on a screen that was about to
+     * re-arm its button. Waiting on the state the assertion is about keeps the assertion honest: a
+     * screen that never gets there still fails it, at the deadline.
+     */
+    private static void until(java.util.function.BooleanSupplier condition) {
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            try { Thread.sleep(10); } catch (InterruptedException e) { throw new RuntimeException(e); }
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
     @Test public void withoutTheModelItNamesTheSizeAndOffersOneDownload() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.CAMERA);
         NoModel a = Robolectric.buildActivity(NoModel.class).setup().get();
-        for (int i = 0; i < 100; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+        until(() -> allText(a.getWindow().getDecorView()).contains("MobileNetV2 is not on the phone yet"));
         String text = allText(a.getWindow().getDecorView());
         assertTrue("the missing model is named: " + text, text.contains("MobileNetV2 is not on the phone yet"));
         assertTrue("the size is named before anything is fetched: " + text, text.contains("~14 MB"));
@@ -116,7 +135,7 @@ public class ClassifyDownloadTest {
         for (java.io.File f : ModelStore.dir(RuntimeEnvironment.getApplication()).listFiles()) f.delete();
         WithFakeTransport a = Robolectric.buildActivity(WithFakeTransport.class).setup().get();
         a.transport = f -> sized(ModelStore.MOBILENET[0].expectedBytes);
-        for (int i = 0; i < 100; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+        until(() -> downloadButton(a.getWindow().getDecorView()) != null);
 
         Button btn = downloadButton(a.getWindow().getDecorView());
         assertNotNull("the download button is there", btn);
@@ -124,12 +143,7 @@ public class ClassifyDownloadTest {
 
         java.io.File installed = new java.io.File(ModelStore.dir(RuntimeEnvironment.getApplication()),
                 ModelStore.MOBILENET[0].name);
-        for (int i = 0; i < 500
-                && installed.length() != ModelStore.MOBILENET[0].expectedBytes; i++) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            try { Thread.sleep(10); } catch (InterruptedException e) { throw new RuntimeException(e); }
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        until(() -> installed.length() == ModelStore.MOBILENET[0].expectedBytes);
         boolean anyProgress = false;
         for (View v : children(a.getWindow().getDecorView())) {
             if (v instanceof ProgressBar && ((ProgressBar) v).getProgress() > 0) anyProgress = true;
@@ -143,13 +157,13 @@ public class ClassifyDownloadTest {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.CAMERA);
         WithFakeTransport a = Robolectric.buildActivity(WithFakeTransport.class).setup().get();
         a.transport = f -> { throw new java.io.IOException("HTTP 500 for mobilenetv2.onnx"); };
-        for (int i = 0; i < 100; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+        until(() -> downloadButton(a.getWindow().getDecorView()) != null);
 
         Button btn = downloadButton(a.getWindow().getDecorView());
         assertNotNull(btn);
         btn.performClick();
 
-        for (int i = 0; i < 500; i++) Shadows.shadowOf(Looper.getMainLooper()).idle();
+        until(btn::isEnabled);
         assertTrue("the button can be pressed again", btn.isEnabled());
         String text = allText(a.getWindow().getDecorView());
         assertTrue("the failure is named: " + text, text.contains("Download failed: HTTP 500 for mobilenetv2.onnx"));
